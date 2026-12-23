@@ -1,0 +1,624 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Antigravity Finance Dashboard - Professional Workbook</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+
+        :root {
+            --primary: #6366f1;
+            --success: #10b981;
+            --danger: #ef4444;
+            --warning: #f59e0b;
+            --dark: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background: white;
+            color: #1e293b;
+            line-height: 1.6;
+        }
+
+        .page {
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 40px;
+            page-break-after: always;
+        }
+
+        .cover {
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            color: white;
+        }
+
+        .cover h1 {
+            font-size: 48px;
+            font-weight: 800;
+            margin-bottom: 16px;
+            background: linear-gradient(135deg, #818cf8 0%, #6366f1 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .cover .subtitle {
+            font-size: 24px;
+            color: #94a3b8;
+            margin-bottom: 40px;
+        }
+
+        .cover .version {
+            font-size: 14px;
+            color: #64748b;
+        }
+
+        h1 {
+            font-size: 32px;
+            font-weight: 800;
+            color: #0f172a;
+            margin-bottom: 24px;
+            padding-bottom: 12px;
+            border-bottom: 3px solid #6366f1;
+        }
+
+        h2 {
+            font-size: 24px;
+            font-weight: 700;
+            color: #1e293b;
+            margin: 32px 0 16px;
+        }
+
+        h3 {
+            font-size: 18px;
+            font-weight: 600;
+            color: #334155;
+            margin: 24px 0 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        h3::before {
+            content: '';
+            width: 4px;
+            height: 20px;
+            background: #6366f1;
+            border-radius: 2px;
+        }
+
+        p {
+            margin-bottom: 16px;
+            color: #475569;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 16px 0 24px;
+            font-size: 14px;
+        }
+
+        th {
+            background: #f1f5f9;
+            padding: 12px 16px;
+            text-align: left;
+            font-weight: 600;
+            border: 1px solid #e2e8f0;
+        }
+
+        td {
+            padding: 10px 16px;
+            border: 1px solid #e2e8f0;
+        }
+
+        tr:nth-child(even) {
+            background: #f8fafc;
+        }
+
+        .screenshot-placeholder {
+            width: 100%;
+            height: 400px;
+            background: linear-gradient(135deg, #f1f5f9 0%, #e2e8f0 100%);
+            border: 2px dashed #94a3b8;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            margin: 24px 0;
+            color: #64748b;
+        }
+
+        .screenshot-placeholder .icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+
+        .screenshot-placeholder p {
+            margin: 0;
+            color: #64748b;
+        }
+
+        .feature-box {
+            background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%);
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 20px;
+            margin: 16px 0;
+        }
+
+        .feature-box h4 {
+            font-size: 16px;
+            font-weight: 600;
+            color: #1e293b;
+            margin-bottom: 12px;
+        }
+
+        .highlight {
+            background: #fef3c7;
+            padding: 2px 6px;
+            border-radius: 4px;
+        }
+
+        .tag {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .tag-primary {
+            background: #e0e7ff;
+            color: #4f46e5;
+        }
+
+        .tag-success {
+            background: #d1fae5;
+            color: #059669;
+        }
+
+        .tag-warning {
+            background: #fef3c7;
+            color: #d97706;
+        }
+
+        ul {
+            margin: 16px 0;
+            padding-left: 24px;
+        }
+
+        li {
+            margin-bottom: 8px;
+            color: #475569;
+        }
+
+        .toc {
+            background: #f8fafc;
+            padding: 24px;
+            border-radius: 12px;
+            border: 1px solid #e2e8f0;
+        }
+
+        .toc h2 {
+            margin-top: 0;
+        }
+
+        .toc ol {
+            padding-left: 24px;
+        }
+
+        .toc li {
+            padding: 8px 0;
+            border-bottom: 1px solid #e2e8f0;
+        }
+
+        .toc li:last-child {
+            border-bottom: none;
+        }
+
+        @media print {
+            .page {
+                page-break-after: always;
+            }
+
+            .cover {
+                height: 100vh;
+            }
+        }
+    </style>
+</head>
+
+<body>
+    <!-- Cover Page -->
+    <div class="cover page">
+        <h1>Antigravity Finance Dashboard</h1>
+        <p class="subtitle">Professional Workbook & User Guide</p>
+        <p style="color: #64748b; margin-bottom: 60px;">Elite Hedge Fund Platform</p>
+
+        <div style="display: flex; gap: 16px; margin-bottom: 40px;">
+            <span class="tag tag-primary">5 Investment Strategies</span>
+            <span class="tag tag-success">480+ Stocks</span>
+            <span class="tag tag-warning">Real-time Data</span>
+        </div>
+
+        <p class="version">Version 2.0 | December 2024</p>
+    </div>
+
+    <!-- Table of Contents -->
+    <div class="page">
+        <h1>Table of Contents</h1>
+
+        <div class="toc">
+            <ol>
+                <li><strong>Overview</strong> - Getting Started</li>
+                <li><strong>Dashboard Tab</strong> - Main Overview with MasterAnalysis & Sentiment</li>
+                <li><strong>Research Tab</strong> - Deep Dive Analysis</li>
+                <li><strong>Trading Tab</strong> - Technical Analysis for Trades</li>
+                <li><strong>Portfolio Tab</strong> - Track Your Investments</li>
+                <li><strong>Bulk Tab</strong> - Multi-Stock Analysis</li>
+                <li><strong>Screener Tab</strong> - Filter Stocks by Criteria</li>
+                <li><strong>Tools Tab</strong> - Alerts, Backtesting, Export</li>
+                <li><strong>Crypto Tab</strong> - Cryptocurrency Analysis</li>
+                <li><strong>Commodities Tab</strong> - Gold, Silver, Oil</li>
+                <li><strong>Currency Tab</strong> - Forex & INR Rates</li>
+                <li><strong>Advisory Tab</strong> - AI-Powered Recommendations ⭐</li>
+                <li><strong>IPO Tab</strong> - Initial Public Offerings</li>
+            </ol>
+        </div>
+    </div>
+
+    <!-- Overview Page -->
+    <div class="page">
+        <h1>1. Overview</h1>
+
+        <p>The Antigravity Finance Dashboard is an elite hedge fund-style platform that combines multiple investment
+            philosophies:</p>
+
+        <table>
+            <tr>
+                <th>Philosophy</th>
+                <th>Inspiration</th>
+                <th>Focus</th>
+            </tr>
+            <tr>
+                <td>Value Investing</td>
+                <td>Warren Buffett</td>
+                <td>Intrinsic value, economic moats</td>
+            </tr>
+            <tr>
+                <td>Growth Investing</td>
+                <td>Rakesh Jhunjhunwala</td>
+                <td>GARP, India consumption story</td>
+            </tr>
+            <tr>
+                <td>Quantitative</td>
+                <td>Renaissance Tech</td>
+                <td>Technical indicators, momentum</td>
+            </tr>
+            <tr>
+                <td>Factor Investing</td>
+                <td>BlackRock</td>
+                <td>Quality, Value, Momentum, ESG</td>
+            </tr>
+            <tr>
+                <td>Innovation</td>
+                <td>Steve Jobs</td>
+                <td>Disruptors, platform businesses</td>
+            </tr>
+        </table>
+
+        <h3>Market Pulse Header</h3>
+        <p>Appears on every tab, showing:</p>
+        <ul>
+            <li><strong>Live Indices:</strong> NIFTY 50, SENSEX, BANKNIFTY, SGX NIFTY</li>
+            <li><strong>Fear & Greed Gauge:</strong> 0-100 sentiment indicator</li>
+            <li><strong>Global Markets:</strong> US, EU, Asia performance</li>
+            <li><strong>Market Status:</strong> Open / Pre-Market / Closed</li>
+        </ul>
+
+        <div class="screenshot-placeholder">
+            <div class="icon">📸</div>
+            <p>Screenshot: Market Pulse Header</p>
+            <p style="font-size: 12px;">To add: Press PrtSc while viewing the dashboard</p>
+        </div>
+    </div>
+
+    <!-- Dashboard Tab -->
+    <div class="page">
+        <h1>2. Dashboard Tab</h1>
+        <p>The main overview screen showing everything at a glance.</p>
+
+        <div class="screenshot-placeholder">
+            <div class="icon">📊</div>
+            <p>Screenshot: Full Dashboard View</p>
+        </div>
+
+        <h3>Watchlist (Left Panel)</h3>
+        <p>Your personal list of stocks to monitor. Click any stock to load it in the chart.</p>
+
+        <h3>Portfolio Tracker</h3>
+        <p>Track your actual holdings with real-time P&L calculations.</p>
+
+        <h3>Main Chart (Center)</h3>
+        <p>Interactive candlestick chart with technical indicators:</p>
+        <ul>
+            <li>Moving Averages (SMA, EMA)</li>
+            <li>RSI, MACD, Bollinger Bands</li>
+            <li>Volume analysis</li>
+            <li>Multiple timeframes: 1D, 1W, 1M, 1Y, 5Y</li>
+        </ul>
+    </div>
+
+    <!-- Dashboard Tab (continued) -->
+    <div class="page">
+        <h2>Dashboard Tab - Right Panels</h2>
+
+        <h3>Master Analysis Panel ⭐</h3>
+        <div class="feature-box">
+            <h4>AI Conviction Meter</h4>
+            <p>Combines all 5 strategies into a single score (0-100). Shows:</p>
+            <ul>
+                <li>Master Score with visual progress bar</li>
+                <li>Individual strategy scores (Buffett, Jhunjhunwala, Quant, BlackRock, Innovation)</li>
+                <li>BUY/HOLD/SELL signal for each strategy</li>
+                <li>Top pick from each strategy with reasoning</li>
+            </ul>
+        </div>
+
+        <div class="feature-box">
+            <h4>Alpha Tracker</h4>
+            <p>Shows your portfolio's outperformance vs benchmark (NIFTY 50):</p>
+            <ul>
+                <li>YTD Alpha percentage</li>
+                <li>Portfolio return vs Benchmark return</li>
+            </ul>
+        </div>
+
+        <h3>Sentiment Gauge</h3>
+        <div class="feature-box">
+            <h4>Fear & Greed Index</h4>
+            <p>Animated gauge showing market sentiment:</p>
+            <ul>
+                <li>0-20: Extreme Fear (buying opportunity?)</li>
+                <li>21-40: Fear</li>
+                <li>41-60: Neutral</li>
+                <li>61-80: Greed</li>
+                <li>81-100: Extreme Greed (caution!)</li>
+            </ul>
+        </div>
+
+        <table>
+            <tr>
+                <th>Indicator</th>
+                <th>What It Means</th>
+            </tr>
+            <tr>
+                <td>Put/Call Ratio</td>
+                <td>&lt;1 = Bullish, &gt;1 = Bearish</td>
+            </tr>
+            <tr>
+                <td>VIX Level</td>
+                <td>&lt;15 = Low fear, &gt;25 = High fear</td>
+            </tr>
+            <tr>
+                <td>FII Flow</td>
+                <td>Positive = Foreign buying</td>
+            </tr>
+            <tr>
+                <td>DII Flow</td>
+                <td>Positive = Domestic buying</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- Advisory Tab -->
+    <div class="page">
+        <h1>11. Advisory Tab ⭐</h1>
+        <p>The most powerful tab - AI-powered stock recommendations using 5 legendary investor strategies.</p>
+
+        <div class="screenshot-placeholder">
+            <div class="icon">🎯</div>
+            <p>Screenshot: Advisory Tab Full View</p>
+        </div>
+
+        <h3>Stock Recommendations (Left Panel)</h3>
+        <p>Multi-strategy stock picks with:</p>
+        <ul>
+            <li>Strategy selector dropdown</li>
+            <li>Stock cards with BUY/HOLD/SELL rating</li>
+            <li>Target price and expected profit</li>
+            <li>Detailed reasoning for each pick</li>
+        </ul>
+
+        <h3>Investment Advisor (Center Left)</h3>
+        <p>Personalized advice based on your:</p>
+        <ul>
+            <li>Risk profile (Conservative/Moderate/Aggressive)</li>
+            <li>Time horizon (Short/Medium/Long term)</li>
+            <li>Investment goals</li>
+        </ul>
+    </div>
+
+    <!-- Advisory Tab (continued) -->
+    <div class="page">
+        <h2>Advisory Tab - Analytics Panels</h2>
+
+        <h3>Risk Metrics Panel (Center Right)</h3>
+        <div class="feature-box">
+            <h4>Institutional-Grade Risk Analytics</h4>
+            <table>
+                <tr>
+                    <th>Metric</th>
+                    <th>Description</th>
+                    <th>Good Value</th>
+                </tr>
+                <tr>
+                    <td>Sharpe Ratio</td>
+                    <td>Risk-adjusted return</td>
+                    <td>&gt;1.5</td>
+                </tr>
+                <tr>
+                    <td>Sortino Ratio</td>
+                    <td>Downside risk-adjusted</td>
+                    <td>&gt;2.0</td>
+                </tr>
+                <tr>
+                    <td>VaR (95%)</td>
+                    <td>Max 1-day loss</td>
+                    <td>&lt;-3%</td>
+                </tr>
+                <tr>
+                    <td>Max Drawdown</td>
+                    <td>Largest decline</td>
+                    <td>&lt;-15%</td>
+                </tr>
+                <tr>
+                    <td>Beta</td>
+                    <td>Market sensitivity</td>
+                    <td>0.8-1.2</td>
+                </tr>
+                <tr>
+                    <td>Alpha</td>
+                    <td>Excess return</td>
+                    <td>&gt;0%</td>
+                </tr>
+            </table>
+        </div>
+
+        <h3>Factor Analysis</h3>
+        <p>Shows your portfolio's exposure to 5 key factors (BlackRock model):</p>
+        <ul>
+            <li><strong>Quality:</strong> Strong balance sheets, stable earnings</li>
+            <li><strong>Value:</strong> Low P/E, P/B stocks</li>
+            <li><strong>Momentum:</strong> Stocks with recent price strength</li>
+            <li><strong>Size:</strong> Small vs large cap exposure</li>
+            <li><strong>Low Volatility:</strong> Stable, defensive stocks</li>
+        </ul>
+
+        <h3>Intrinsic Value Calculator (Right)</h3>
+        <div class="feature-box">
+            <h4>Buffett-Style Valuation</h4>
+            <ul>
+                <li><strong>DCF Model:</strong> Discounted Cash Flow analysis</li>
+                <li><strong>Graham Formula:</strong> V = EPS × (8.5 + 2g) × 4.4/Y</li>
+                <li><strong>Margin of Safety:</strong> Buffer below intrinsic value</li>
+            </ul>
+            <p>Shows undervalued stocks with potential upside!</p>
+        </div>
+    </div>
+
+    <!-- Keyboard Shortcuts & Tips -->
+    <div class="page">
+        <h1>Quick Reference</h1>
+
+        <h3>Keyboard Shortcuts</h3>
+        <table>
+            <tr>
+                <th>Shortcut</th>
+                <th>Action</th>
+            </tr>
+            <tr>
+                <td>⌃1</td>
+                <td>Dashboard Tab</td>
+            </tr>
+            <tr>
+                <td>⌃2</td>
+                <td>Research Tab</td>
+            </tr>
+            <tr>
+                <td>⌃3</td>
+                <td>Trading Tab</td>
+            </tr>
+            <tr>
+                <td>⌃4</td>
+                <td>Portfolio Tab</td>
+            </tr>
+            <tr>
+                <td>⌃5</td>
+                <td>Bulk Tab</td>
+            </tr>
+            <tr>
+                <td>⌃6</td>
+                <td>Screener Tab</td>
+            </tr>
+            <tr>
+                <td>⌃K</td>
+                <td>Command Palette</td>
+            </tr>
+        </table>
+
+        <h3>Best Practices</h3>
+        <ol>
+            <li><strong>Morning Routine:</strong> Check Pre-Market Briefing first</li>
+            <li><strong>Use Advisory:</strong> 5 strategies = diversified ideas</li>
+            <li><strong>Research Before Trading:</strong> Deep dive with Research tab</li>
+            <li><strong>Set Alerts:</strong> Never miss target prices</li>
+            <li><strong>Check Sentiment:</strong> Extreme fear = potential opportunity</li>
+        </ol>
+
+        <h3>Glossary</h3>
+        <table>
+            <tr>
+                <th>Term</th>
+                <th>Definition</th>
+            </tr>
+            <tr>
+                <td>VaR</td>
+                <td>Value at Risk - maximum expected loss</td>
+            </tr>
+            <tr>
+                <td>Sharpe Ratio</td>
+                <td>Return per unit of risk</td>
+            </tr>
+            <tr>
+                <td>Alpha</td>
+                <td>Excess return over benchmark</td>
+            </tr>
+            <tr>
+                <td>DCF</td>
+                <td>Discounted Cash Flow valuation</td>
+            </tr>
+            <tr>
+                <td>Moat</td>
+                <td>Competitive advantage</td>
+            </tr>
+            <tr>
+                <td>FII/DII</td>
+                <td>Foreign/Domestic Institutional Investors</td>
+            </tr>
+        </table>
+    </div>
+
+    <!-- Back Cover -->
+    <div class="cover page" style="background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);">
+        <h1 style="font-size: 36px;">Thank You!</h1>
+        <p class="subtitle">Built with ❤️ by Antigravity AI</p>
+        <p style="color: #64748b; margin-top: 40px;">
+            Inspired by BlackRock, Warren Buffett, Steve Jobs & Rakesh Jhunjhunwala
+        </p>
+        <p style="color: #475569; margin-top: 60px; font-size: 14px;">
+            To run: npm run dev | http://localhost:5173
+        </p>
+    </div>
+</body>
+
+</html>
