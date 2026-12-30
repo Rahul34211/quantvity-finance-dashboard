@@ -134,7 +134,9 @@ The web route is disabled in production. NSE says this public MCP data is for in
 
 ### BSE official data
 
-BSE's self-data feed requires registration/KYC, a selected subscription plan, a data agreement and provider-issued API details. The BSE adapter remains disabled until the plan-specific technical specification and permitted display/redistribution rights are available. Put credentials in the deployment secret manager; do not commit them.
+No BSE subscription is configured yet, so the BSE adapter stays disabled. Start at the [BSE Self Data Feed portal](https://marketdata.bseindia.com/), complete registration/KYC, and request the limited free trial available for selected feeds before paying. For Quantvity's BUY/AVOID research, first ask about equity EOD + historical data and corporate data; add delayed quotes only if intraday monitoring is required.
+
+Before subscribing, get written confirmation covering private research, derived metrics/backtests/algorithm use, storage/retention and any public display or redistribution rights. BSE's [published information-products tariff](https://www.bseindia.com/downloads1/Information_Products_Pricing_Sheet.pdf) separates customer/product categories, including open website/mobile redistribution. Check the current quote and contract directly with BSE. The adapter will remain disabled until the plan-specific API manual, schema, credentials and usage rights are available. Store credentials in the deployment secret manager; never commit them.
 
 ### Screener.in
 
