@@ -2,6 +2,7 @@
 // Investment philosophies from Warren Buffett, Rakesh Jhunjhunwala, and quantitative approaches
 
 const { TOP_STOCKS, initializeUniverse } = require('./stockUniverseService');
+const { RSI, EMA } = require('technicalindicators');
 
 // =============================================================================
 // CACHING SYSTEM (In-Memory)
@@ -522,13 +523,33 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
                 switch (strategyType.toLowerCase()) {
                     case 'buffett': analysis = buffettAnalysis(liveStock, fundamentals); break;
                     case 'jhunjhunwala': analysis = jhunjhunwalaAnalysis(liveStock, fundamentals); break;
-                    case 'quant': analysis = quantAnalysis(liveStock, { rsi: 50 }, quote); break;
+                    case 'quant': {
+                        const mappedSymbol = stock.symbol.endsWith('.NS') || stock.symbol.endsWith('.BO')
+                            ? stock.symbol
+                            : `${stock.symbol}.NS`;
+                        const historical = await yahooFinance.chart(mappedSymbol, {
+                            period1: new Date(Date.now() - 500 * 24 * 60 * 60 * 1000),
+                            interval: '1d'
+                        });
+                        const bars = (historical?.quotes || [])
+                            .filter(q => q && Number.isFinite(q.close) && q.close > 0)
+                            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+                        if (bars.length < 210) return null;
+                        const closes = bars.map(q => q.close);
+                        const rsiSeries = RSI.calculate({ values: closes, period: 14 });
+                        const ema200Series = EMA.calculate({ values: closes, period: 200 });
+                        const rsi = rsiSeries[rsiSeries.length - 1];
+                        const ema200 = ema200Series[ema200Series.length - 1];
+                        if (!Number.isFinite(rsi) || !Number.isFinite(ema200)) return null;
+                        analysis = quantAnalysis(liveStock, { rsi, ema200 }, quote);
+                        break;
+                    }
                     case 'blackrock': analysis = blackrockAnalysis(liveStock, fundamentals, quote); break;
                     case 'peterlynch': analysis = peterLynchAnalysis(liveStock, fundamentals); break;
                     default: return null;
                 }
 
-                if (analysis.score >= 45) { // Lowered from 60 for more diversity
+                if (['BUY', 'STRONG BUY'].includes(analysis.recommendation)) {
                     return {
                         symbol: stock.symbol,
                         name: stock.name,
@@ -550,22 +571,6 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
 
     return results.sort((a, b) => b.score - a.score);
 }
-
-// Fallback diversified stocks when API scanning fails
-const FALLBACK_DIVERSIFIED_STOCKS = [
-    { symbol: 'RELIANCE', name: 'Reliance Industries', score: 75, recommendation: 'BUY', reason: 'Market leader with diversified revenue streams', price: 1388.50, change: 1.2 },
-    { symbol: 'TCS', name: 'Tata Consultancy Services', score: 72, recommendation: 'BUY', reason: 'IT giant with strong order book', price: 3850, change: 0.8 },
-    { symbol: 'HDFCBANK', name: 'HDFC Bank', score: 70, recommendation: 'BUY', reason: 'Best-in-class banking franchise', price: 1650, change: 0.5 },
-    { symbol: 'INFY', name: 'Infosys', score: 68, recommendation: 'BUY', reason: 'Strong digital transformation deals', price: 1780, change: 1.1 },
-    { symbol: 'ICICIBANK', name: 'ICICI Bank', score: 67, recommendation: 'BUY', reason: 'Improving asset quality', price: 1250, change: 0.9 },
-    { symbol: 'BHARTIARTL', name: 'Bharti Airtel', score: 65, recommendation: 'BUY', reason: 'Telecom duopoly beneficiary', price: 1580, change: 1.5 },
-    { symbol: 'ITC', name: 'ITC Limited', score: 64, recommendation: 'BUY', reason: 'FMCG growth revival', price: 475, change: 0.3 },
-    { symbol: 'SBIN', name: 'State Bank of India', score: 62, recommendation: 'BUY', reason: 'PSU bank leader', price: 820, change: 0.7 },
-    { symbol: 'HINDUNILVR', name: 'Hindustan Unilever', score: 60, recommendation: 'HOLD', reason: 'Defensive FMCG play', price: 2380, change: 0.2 },
-    { symbol: 'BAJFINANCE', name: 'Bajaj Finance', score: 58, recommendation: 'HOLD', reason: 'NBFC market leader', price: 6850, change: 1.0 },
-    { symbol: 'LT', name: 'Larsen & Toubro', score: 66, recommendation: 'BUY', reason: 'Infrastructure capex beneficiary', price: 3650, change: 0.6 },
-    { symbol: 'SUNPHARMA', name: 'Sun Pharma', score: 63, recommendation: 'BUY', reason: 'Specialty pharma growth', price: 1820, change: 0.4 }
-];
 
 // =============================================================================
 // PUBLIC API
@@ -614,32 +619,6 @@ async function getTopPicks(strategy, limit = 10, dependencies) {
 }
 
 /**
- * Calculate 2-month forward CAGR estimate based on strategy score
- * Uses aggressive momentum-based estimation for short-term predictions
- */
-function calculateTwoMonthCAGR(score, riskLevel = 'moderate') {
-    // Base 2-month return estimates by score tier
-    // Score 90+ = High conviction picks: 8-12% expected 2M return
-    // Score 70-90 = Strong picks: 4-8% expected 2M return
-    // Score 60-70 = Moderate picks: 2-4% expected 2M return
-    let baseReturn;
-    if (score >= 90) {
-        baseReturn = 8 + Math.random() * 4;
-    } else if (score >= 80) {
-        baseReturn = 6 + Math.random() * 3;
-    } else if (score >= 70) {
-        baseReturn = 4 + Math.random() * 3;
-    } else {
-        baseReturn = 2 + Math.random() * 2;
-    }
-
-    // Risk adjustment multiplier
-    const riskMultiplier = riskLevel === 'aggressive' ? 1.3 : riskLevel === 'conservative' ? 0.7 : 1.0;
-
-    return Math.round(baseReturn * riskMultiplier * 10) / 10;
-}
-
-/**
  * Returns a broad list of "good" stocks for the Investment Advisor
  * Unions the top picks from all strategies
  * Now includes 2-month forward projections
@@ -682,100 +661,83 @@ async function getInvestmentUniverse(dependencies) {
 }
 
 /**
- * Generate reason for 2-month CAGR expectation
- */
-function getTwoMonthReason(score, cagr) {
-    if (score >= 90) return `Strong multi-strategy convergence signals ${cagr}% upside`;
-    if (score >= 80) return `High conviction momentum play with ${cagr}% target`;
-    if (score >= 70) return `Solid fundamentals support ${cagr}% growth outlook`;
-    return `Moderate opportunity with ${cagr}% expected gain`;
-}
-
-/**
  * Master Analysis - Combines all 5 strategies for a single stock
  */
 function masterAnalysis(stock, fundamentals, technicals, quote) {
     const ratios = fundamentals?.ratios || {};
-    const buffett = buffettAnalysis(stock, fundamentals);
-    const jhunjhunwala = jhunjhunwalaAnalysis(stock, fundamentals);
-    const quant = quantAnalysis(stock, technicals, quote);
-    const blackrock = blackrockAnalysis(stock, fundamentals, quote);
-    const peterLynch = peterLynchAnalysis(stock, fundamentals);
+    const hasFundamentals = Object.values(ratios).some(value =>
+        value !== null && value !== undefined && Number.isFinite(Number(value))
+    );
+    const hasTechnicals = Number.isFinite(technicals?.rsi) && Number.isFinite(technicals?.ema200);
+    const hasPrice = Number.isFinite(stock?.price) && stock.price > 0;
+
+    const raw = {
+        buffett: hasFundamentals ? buffettAnalysis(stock, fundamentals) : null,
+        jhunjhunwala: hasFundamentals ? jhunjhunwalaAnalysis(stock, fundamentals) : null,
+        quant: hasTechnicals && hasPrice ? quantAnalysis(stock, technicals, quote) : null,
+        blackrock: hasFundamentals ? blackrockAnalysis(stock, fundamentals, quote) : null,
+        peterLynch: hasFundamentals ? peterLynchAnalysis(stock, fundamentals) : null
+    };
+
+    const toView = (result, philosophy) => result ? ({
+        score: result.score,
+        signal: result.recommendation,
+        recommendation: result.recommendation,
+        topReason: result.reasons?.[0] || result.signals?.[0] || 'No positive factor was identified.',
+        icon: result.icon,
+        philosophy: result.philosophy || philosophy,
+        available: true
+    }) : ({
+        score: null,
+        signal: 'UNAVAILABLE',
+        recommendation: 'UNAVAILABLE',
+        topReason: 'Required verified inputs are unavailable. This model was excluded from consensus.',
+        philosophy,
+        available: false
+    });
 
     const strategies = {
-        buffett: {
-            score: buffett.score,
-            signal: buffett.recommendation,
-            topReason: buffett.reasons[0] || 'Strong value indicators',
-            icon: buffett.icon,
-            philosophy: buffett.philosophy
-        },
-        jhunjhunwala: {
-            score: jhunjhunwala.score,
-            signal: jhunjhunwala.recommendation,
-            topReason: jhunjhunwala.reasons[0] || 'Strong growth potential',
-            icon: jhunjhunwala.icon,
-            philosophy: jhunjhunwala.philosophy
-        },
-        quant: {
-            score: quant.score,
-            signal: quant.recommendation,
-            topReason: quant.reasons[0] || 'Positive momentum signals',
-            icon: quant.icon,
-            philosophy: quant.philosophy
-        },
-        blackrock: {
-            score: blackrock.score,
-            signal: blackrock.recommendation,
-            topReason: blackrock.reasons[0] || 'Institutional momentum alignment',
-            icon: blackrock.icon,
-            philosophy: blackrock.philosophy
-        },
+        buffett: toView(raw.buffett, 'Value and quality heuristics'),
+        jhunjhunwala: toView(raw.jhunjhunwala, 'Growth at a reasonable price'),
+        quant: toView(raw.quant, 'Technical and momentum indicators'),
+        blackrock: toView(raw.blackrock, 'Institutional factor proxy; not a BlackRock product'),
         peterLynch: {
-            score: peterLynch.score,
-            signal: peterLynch.recommendation,
-            topReason: peterLynch.reasons[0] || 'GARP opportunity identified',
-            icon: peterLynch.icon,
-            philosophy: peterLynch.philosophy,
-            category: peterLynch.category
+            ...toView(raw.peterLynch, 'Growth at a reasonable price'),
+            category: raw.peterLynch?.category || 'Unavailable'
         }
     };
 
-    // Calculate Master Consensus (now with 5 strategies)
-    const allStrategies = [buffett, jhunjhunwala, quant, blackrock, peterLynch];
-    const avgScore = Math.round(allStrategies.reduce((sum, s) => sum + s.score, 0) / allStrategies.length);
-    const buyCount = allStrategies.filter(a => a.recommendation.includes('BUY')).length;
+    const available = Object.values(raw).filter(Boolean);
+    const availableCount = available.length;
+    const avgScore = availableCount
+        ? Math.round(available.reduce((sum, model) => sum + model.score, 0) / availableCount)
+        : null;
+    const buyCount = available.filter(model =>
+        model.recommendation === 'BUY' || model.recommendation === 'STRONG BUY'
+    ).length;
 
-    let consensusSignal = 'HOLD';
-    if (buyCount >= 4 || avgScore >= 75) consensusSignal = 'STRONG BUY';
-    else if (buyCount >= 3 || avgScore >= 60) consensusSignal = 'BUY';
-    else if (avgScore <= 35) consensusSignal = 'SELL';
-    else if (buyCount <= 1 && avgScore <= 45) consensusSignal = 'AVOID';
+    // A single surviving model cannot produce a buy/sell consensus.
+    let consensusSignal = 'INSUFFICIENT DATA';
+    if (availableCount >= 3) {
+        consensusSignal = 'HOLD';
+        if (buyCount >= 4 || (buyCount >= 3 && avgScore >= 65)) consensusSignal = 'STRONG BUY';
+        else if (buyCount >= 3 || avgScore >= 65) consensusSignal = 'BUY';
+        else if (avgScore !== null && avgScore <= 35) consensusSignal = 'SELL';
+        else if (buyCount === 0 && avgScore !== null && avgScore <= 45) consensusSignal = 'AVOID';
+    }
 
-    // Generate Key Insights from reasons
     const keyInsights = [];
-    if (buyCount >= 3) keyInsights.push(`Major consensus: ${buyCount}/5 strategies align on a ${consensusSignal} signal.`);
-    if (buffett.score > 80) keyInsights.push("Buffett Model detects high quality at a fair price (Economic Moat).");
-    if (quant.score > 70) keyInsights.push("Quantitative engine detects strong positive momentum and volume breakout.");
-    if (peterLynch.category === 'Fast Grower') keyInsights.push(`Peter Lynch classifies this as a 'Fast Grower' with ${ratios.profitCAGR5Y || 15}% growth.`);
-    if (blackrock.score > 75) keyInsights.push("Institutional momentum (BlackRock Model) indicates strong smart money inflow.");
+    if (availableCount < 3) {
+        keyInsights.push(`Only ${availableCount}/5 models have verified inputs. No buy/sell consensus is issued.`);
+    } else {
+        keyInsights.push(`${buyCount}/${availableCount} available models currently signal BUY. Scores are heuristic ranks, not win probabilities.`);
+        if (raw.buffett?.score > 80) keyInsights.push('Value and quality factors are comparatively strong.');
+        if (raw.quant?.score > 70) keyInsights.push('Technical momentum factors are comparatively strong.');
+        if (raw.peterLynch?.category === 'Fast Grower') keyInsights.push(`Profit growth places this company in the model’s Fast Grower category.`);
+    }
 
-    if (keyInsights.length === 0) keyInsights.push("Balanced assessment across value, growth, and technical factors.");
-
-    // Innovation Strategy (Mocked for UI alignment since it's expected)
-    const innovation = {
-        score: Math.min(100, avgScore + 5),
-        recommendation: consensusSignal,
-        topReason: 'Future potential in disruptive technology',
-        icon: '⚡',
-        philosophy: 'Disruptive Tech & Future Growth'
-    };
-
-    const finalStrategies = { ...strategies, innovation };
-
-    // Determine best strategy
-    const sortedStrategies = [...allStrategies].sort((a, b) => b.score - a.score);
-    const bestStrategy = (sortedStrategies[0]?.name?.toLowerCase() || 'quant').replace(' ', '');
+    const sorted = available.slice().sort((a, b) => b.score - a.score);
+    const bestStrategy = sorted[0]?.strategy?.toLowerCase().replace(/[^a-z]/g, '') || 'unavailable';
 
     return {
         consensus: {
@@ -783,16 +745,20 @@ function masterAnalysis(stock, fundamentals, technicals, quote) {
             recommendation: consensusSignal,
             buyCount,
             totalStrategies: 5,
+            availableStrategies: availableCount,
             bestStrategy,
-            confidence: buyCount >= 4 ? 'HIGH' : buyCount >= 3 ? 'MEDIUM' : 'LOW',
-            keyInsights,
-            priceTarget: {
-                target: Math.round(stock.price * (1 + (avgScore / 200))),
-                upside: `${(avgScore / 2).toFixed(1)}%`
-            }
+            confidence: availableCount >= 4 ? 'MODEL COVERAGE: HIGH' : availableCount >= 3 ? 'MODEL COVERAGE: PARTIAL' : 'MODEL COVERAGE: INSUFFICIENT',
+            keyInsights
         },
-        strategies: finalStrategies,
-        detailed: finalStrategies
+        dataQuality: {
+            fundamentalsAvailable: hasFundamentals,
+            technicalsAvailable: hasTechnicals,
+            priceAvailable: hasPrice,
+            availableModels: availableCount,
+            totalModels: 5
+        },
+        strategies,
+        detailed: strategies
     };
 }
 
