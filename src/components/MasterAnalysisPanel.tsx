@@ -1,5 +1,5 @@
 import { memo, useEffect, useState } from 'react';
-import { TrendingUp, Loader2, Brain, Award, Target, Crown, BarChart3 } from 'lucide-react';
+import { TrendingUp, Loader2, Brain, Target, Crown, BarChart3 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { getMasterAnalysis } from '../services/apiService';
 import { InfoTooltip } from './ui/InfoTooltip';
@@ -8,23 +8,30 @@ import BacktestPanel from './BacktestPanel';
 interface StrategyScore {
     strategy: string;
     icon?: any;
-    score: number;
-    signal: 'BUY' | 'STRONG BUY' | 'HOLD' | 'SELL' | 'AVOID' | 'UNDERWEIGHT';
-    confidence: number;
+    score: number | null;
+    signal: string;
     topPick?: string;
     reasoning: string;
 }
 
 function ConvictionMeter({ strategies }: { strategies: StrategyScore[] }) {
-    const avgScore = strategies.reduce((sum, s) => sum + s.score, 0) / strategies.length;
-    const buyCount = strategies.filter(s => s.signal === 'BUY' || s.signal === 'STRONG BUY').length;
+    const available = strategies.filter(s => s.score !== null && s.signal !== 'UNAVAILABLE');
+    const avgScore = available.length
+        ? available.reduce((sum, s) => sum + (s.score || 0), 0) / available.length
+        : null;
+    const buyCount = available.filter(s => s.signal === 'BUY' || s.signal === 'STRONG BUY').length;
     const totalStrategies = strategies.length;
-    const consensus = buyCount >= 4 ? 'STRONG BUY' : buyCount >= 3 ? 'BUY' : buyCount >= 2 ? 'HOLD' : 'SELL';
+    const consensus = available.length < 3
+        ? 'INSUFFICIENT DATA'
+        : buyCount >= 4 ? 'STRONG BUY'
+            : buyCount >= 3 ? 'BUY'
+                : buyCount >= 2 ? 'HOLD' : 'SELL';
 
     const getGradient = () => {
-        if (avgScore >= 75) return 'from-emerald-500 via-green-400 to-emerald-500 animate-gradient-x';
-        if (avgScore >= 55) return 'from-amber-500 via-yellow-400 to-amber-500 animate-gradient-x';
-        return 'from-rose-500 via-red-400 to-rose-500 animate-gradient-x';
+        if (avgScore === null) return 'from-slate-600 to-slate-700';
+        if (avgScore >= 75) return 'from-emerald-500 via-green-400 to-emerald-500';
+        if (avgScore >= 55) return 'from-amber-500 via-yellow-400 to-amber-500';
+        return 'from-rose-500 via-red-400 to-rose-500';
     };
 
     return (
@@ -32,50 +39,41 @@ function ConvictionMeter({ strategies }: { strategies: StrategyScore[] }) {
             <div className="absolute top-0 right-0 p-1 opacity-10 group-hover:opacity-20 transition-opacity">
                 <Brain className="w-12 h-12" />
             </div>
-
             <div className="flex items-center justify-between mb-4 relative z-10">
                 <div className="flex items-center gap-2">
                     <div className="p-1.5 bg-indigo-500/10 rounded-lg">
                         <Brain className="w-5 h-5 text-indigo-400" />
                     </div>
                     <div>
-                        <span className="text-xs font-bold block">AI Conviction Meter</span>
-                        <span className="text-[10px] text-muted">Consensus Score</span>
+                        <span className="text-xs font-bold block">Model Consensus</span>
+                        <span className="text-[10px] text-muted">Heuristic score; not a probability</span>
                     </div>
                 </div>
                 <div className={clsx(
-                    "text-[10px] font-bold px-3 py-1 rounded-full border shadow-lg backdrop-blur-md",
+                    "text-[10px] font-bold px-3 py-1 rounded-full border",
                     consensus === 'STRONG BUY' ? 'bg-green-500/20 text-green-400 border-green-500/30' :
                         consensus === 'BUY' ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30' :
                             consensus === 'HOLD' ? 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' :
-                                'bg-red-500/20 text-red-400 border-red-500/30'
+                                'bg-slate-700/30 text-slate-400 border-slate-600/30'
                 )}>
                     {consensus}
                 </div>
             </div>
-
-            {/* Main Score Display */}
             <div className="flex items-end gap-2 mb-3">
                 <span className="text-3xl font-black font-mono tracking-tighter text-white">
-                    {avgScore.toFixed(0)}
+                    {avgScore === null ? 'N/A' : avgScore.toFixed(0)}
                 </span>
-                <span className="text-xs text-muted mb-1 font-bold">/100</span>
+                <span className="text-xs text-muted mb-1 font-bold">{avgScore === null ? '' : '/100'}</span>
             </div>
-
-            {/* Score Bar */}
             <div className="h-2 bg-slate-800/80 rounded-full overflow-hidden mb-3 border border-slate-700/50 p-0.5">
                 <div
-                    className={clsx("h-full rounded-full bg-gradient-to-r transition-all duration-1000", getGradient())}
-                    style={{ width: `${avgScore}%` }}
+                    className={clsx("h-full rounded-full bg-gradient-to-r transition-all duration-700", getGradient())}
+                    style={{ width: `${avgScore ?? 0}%` }}
                 />
             </div>
-
             <div className="flex justify-between text-[10px]">
-                <span className="text-muted flex items-center gap-1">
-                    <Target className="w-3 h-3" />
-                    Confidence: <span className="text-white font-bold">Institutional High</span>
-                </span>
-                <span className="text-indigo-400 font-bold">{buyCount}/{totalStrategies} Indicators Bullish</span>
+                <span className="text-muted">Models with inputs: <span className="text-white font-bold">{available.length}/{totalStrategies}</span></span>
+                <span className="text-indigo-400 font-bold">{buyCount} bullish model signals</span>
             </div>
         </div>
     );
@@ -83,81 +81,34 @@ function ConvictionMeter({ strategies }: { strategies: StrategyScore[] }) {
 
 function StrategyCard({ strat }: { strat: StrategyScore }) {
     const Icon = strat.icon;
-
+    const available = strat.score !== null && strat.signal !== 'UNAVAILABLE';
     return (
         <div className="glass-subtle rounded-lg p-3 hover-lift">
             <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                    <Icon className="w-4 h-4 text-indigo-400" />
+                    <Icon className={clsx("w-4 h-4", available ? "text-indigo-400" : "text-slate-600")} />
                     <span className="text-xs font-semibold">{strat.strategy}</span>
                 </div>
                 <span className={clsx(
                     "text-[9px] font-bold px-1.5 py-0.5 rounded",
-                    strat.signal === 'BUY' ? 'bg-success/20 text-success' :
+                    strat.signal === 'BUY' || strat.signal === 'STRONG BUY' ? 'bg-success/20 text-success' :
                         strat.signal === 'HOLD' ? 'bg-yellow-500/20 text-yellow-400' :
-                            'bg-danger/20 text-danger'
+                            strat.signal === 'UNAVAILABLE' ? 'bg-slate-700/40 text-slate-500' : 'bg-danger/20 text-danger'
                 )}>
                     {strat.signal}
                 </span>
             </div>
-
-            {/* Score Bar */}
             <div className="flex items-center gap-2 mb-2">
                 <div className="flex-1 h-1.5 bg-slate-700/50 rounded-full overflow-hidden">
                     <div
-                        className={clsx(
-                            "h-full rounded-full transition-all duration-700",
-                            strat.score >= 80 ? 'bg-success' :
-                                strat.score >= 60 ? 'bg-yellow-400' :
-                                    'bg-danger'
-                        )}
-                        style={{ width: `${strat.score}%` }}
+                        className={clsx("h-full rounded-full transition-all duration-700", available ? (strat.score! >= 80 ? 'bg-success' : strat.score! >= 60 ? 'bg-yellow-400' : 'bg-danger') : 'bg-slate-700')}
+                        style={{ width: `${strat.score ?? 0}%` }}
                     />
                 </div>
-                <span className="text-[10px] font-mono font-bold text-text">{strat.score}</span>
+                <span className="text-[10px] font-mono font-bold text-text">{strat.score === null ? 'N/A' : strat.score}</span>
             </div>
-
-            <div className="flex items-center justify-between text-[10px]">
-                <span className="text-muted">Top Pick: <span className="text-primary font-semibold">{strat.topPick}</span></span>
-                <span className="text-muted">Conf: {strat.confidence}%</span>
-            </div>
-
             <div className="mt-2 text-[9px] text-muted line-clamp-2">
                 {strat.reasoning}
-            </div>
-        </div>
-    );
-}
-
-function AlphaTracker() {
-    const alpha = 3.2;
-    const benchmark = 'NIFTY 50';
-
-    return (
-        <div className="glass-subtle rounded-xl p-4 border border-slate-700/30 bg-slate-800/20">
-            <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                    <div className="p-1 bg-yellow-400/10 rounded">
-                        <Award className="w-4 h-4 text-yellow-400" />
-                    </div>
-                    <span className="text-xs font-bold tracking-tight">Alpha Performance</span>
-                </div>
-                <span className="text-[9px] font-bold text-muted bg-slate-800 px-2 py-0.5 rounded border border-slate-700">VS {benchmark}</span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-4">
-                <div className="space-y-1">
-                    <div className="text-[9px] text-muted font-bold uppercase tracking-widest">Strategy Alpha</div>
-                    <div className="text-xl font-black font-mono text-emerald-400">+{alpha}%</div>
-                </div>
-                <div className="space-y-1 border-l border-slate-700/50 pl-4">
-                    <div className="text-[9px] text-muted font-bold uppercase tracking-widest">Model Port</div>
-                    <div className="text-xl font-black font-mono text-white">18.5%</div>
-                </div>
-                <div className="space-y-1 border-l border-slate-700/50 pl-4">
-                    <div className="text-[9px] text-muted font-bold uppercase tracking-widest">Nifty 50</div>
-                    <div className="text-xl font-black font-mono text-slate-500">15.3%</div>
-                </div>
             </div>
         </div>
     );
@@ -246,41 +197,37 @@ export const MasterAnalysisPanel = memo(function MasterAnalysisPanel({ stock }: 
         {
             strategy: 'Warren Buffett',
             icon: Crown,
-            score: data.strategies?.buffett?.score || 50,
-            signal: data.strategies?.buffett?.signal || 'HOLD',
-            confidence: 90,
+            score: data.strategies?.buffett?.score ?? null,
+            signal: data.strategies?.buffett?.signal || 'UNAVAILABLE',
             reasoning: data.strategies?.buffett?.topReason || 'Value investing analysis'
         },
         {
             strategy: 'Rakesh Jhunjhunwala',
             icon: TrendingUp,
-            score: data.strategies?.jhunjhunwala?.score || 50,
-            signal: data.strategies?.jhunjhunwala?.signal || 'HOLD',
-            confidence: 85,
+            score: data.strategies?.jhunjhunwala?.score ?? null,
+            signal: data.strategies?.jhunjhunwala?.signal || 'UNAVAILABLE',
             reasoning: data.strategies?.jhunjhunwala?.topReason || 'Growth momentum analysis'
         },
         {
             strategy: 'Quantitative',
             icon: BarChart3,
-            score: data.strategies?.quant?.score || 50,
-            signal: data.strategies?.quant?.signal || 'HOLD',
-            confidence: 95,
+            score: data.strategies?.quant?.score ?? null,
+            signal: data.strategies?.quant?.signal || 'UNAVAILABLE',
             reasoning: data.strategies?.quant?.topReason || 'Algorithmic signals'
         },
         {
-            strategy: 'BlackRock',
+            strategy: 'Institutional Factor Proxy',
             icon: Target,
-            score: data.strategies?.blackrock?.score || 50,
-            signal: data.strategies?.blackrock?.signal || 'HOLD',
-            confidence: 88,
+            strategy: 'Institutional Factor Proxy',
+            score: data.strategies?.blackrock?.score ?? null,
+            signal: data.strategies?.blackrock?.signal || 'UNAVAILABLE',
             reasoning: data.strategies?.blackrock?.topReason || 'Institutional momentum alignment'
         },
         {
             strategy: 'Peter Lynch',
             icon: TrendingUp,
-            score: data.strategies?.peterLynch?.score || 50,
-            signal: data.strategies?.peterLynch?.signal || 'HOLD',
-            confidence: 87,
+            score: data.strategies?.peterLynch?.score ?? null,
+            signal: data.strategies?.peterLynch?.signal || 'UNAVAILABLE',
             topPick: data.strategies?.peterLynch?.category,
             reasoning: data.strategies?.peterLynch?.topReason || 'GARP opportunity analysis'
         }
@@ -293,11 +240,10 @@ export const MasterAnalysisPanel = memo(function MasterAnalysisPanel({ stock }: 
                 <div className="flex items-center gap-2">
                     <Brain className="w-4 h-4 text-indigo-400" />
                     <h2 className="text-sm font-bold text-gradient-primary">Master Analysis: {stock.symbol}</h2>
-                    <InfoTooltip content="A composite analysis combining Buffett's value principles, Jhunjhunwala's growth style, and institutional black-box models." position="left" />
+                    <InfoTooltip content="A heuristic comparison of value, growth and technical models. Inputs and scores are not validated win probabilities." position="left" />
                 </div>
                 <span className="text-[10px] text-muted px-2 py-0.5 bg-slate-800/50 rounded flex items-center gap-1">
-                    <div className="w-1.5 h-1.5 bg-green-400 rounded-full pulse-live" />
-                    {strategyScores.length} Strategies Active
+                    {strategyScores.filter(s => s.score !== null).length}/{strategyScores.length} Models Available
                 </span>
             </div>
 
@@ -330,8 +276,9 @@ export const MasterAnalysisPanel = memo(function MasterAnalysisPanel({ stock }: 
                         {/* Conviction Meter */}
                         <ConvictionMeter strategies={strategyScores} />
 
-                        {/* Alpha Tracker */}
-                        <AlphaTracker />
+                        <div className="glass-subtle rounded-lg p-3 text-[10px] text-slate-400">
+                            Strategy returns and win rates are not yet validated on unseen data. No expected profit or alpha is displayed.
+                        </div>
 
                         {/* Strategy Grid */}
                         <div className="space-y-3">
@@ -353,7 +300,7 @@ export const MasterAnalysisPanel = memo(function MasterAnalysisPanel({ stock }: 
 
             {/* Footer */}
             <div className="p-2 border-t border-slate-700/50 text-[9px] text-muted text-center">
-                Combining Buffett × Jhunjhunwala × Quant × BlackRock × Institutional Models
+                Model coverage depends on available verified inputs • Not investment advice
             </div>
         </div>
     );
