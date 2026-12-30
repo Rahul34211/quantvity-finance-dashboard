@@ -21,11 +21,14 @@ function ConvictionMeter({ strategies }: { strategies: StrategyScore[] }) {
         : null;
     const buyCount = available.filter(s => s.signal === 'BUY' || s.signal === 'STRONG BUY').length;
     const totalStrategies = strategies.length;
-    const consensus = available.length < 3
-        ? 'INSUFFICIENT DATA'
-        : buyCount >= 4 ? 'STRONG BUY'
-            : buyCount >= 3 ? 'BUY'
-                : buyCount >= 2 ? 'HOLD' : 'SELL';
+    let consensus = 'INSUFFICIENT DATA';
+    if (available.length >= 3) {
+        consensus = 'HOLD';
+        if (buyCount >= 4 || (buyCount >= 3 && avgScore !== null && avgScore >= 65)) consensus = 'STRONG BUY';
+        else if (buyCount >= 3 || (avgScore !== null && avgScore >= 65)) consensus = 'BUY';
+        else if (avgScore !== null && avgScore <= 35) consensus = 'SELL';
+        else if (buyCount === 0 && avgScore !== null && avgScore <= 45) consensus = 'AVOID';
+    }
 
     const getGradient = () => {
         if (avgScore === null) return 'from-slate-600 to-slate-700';
