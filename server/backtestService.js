@@ -45,18 +45,30 @@ async function runBacktest(symbol, strategyType, range = '2y') {
                 quotes = historicalData.quotes.filter(q => q && q.close != null && q.date != null);
             }
         } catch (dataError) {
-            console.warn(`[Backtest] Data fetch failed for ${symbol}: ${dataError.message}. Proceeding to fallback.`);
+            console.warn(`[Backtest] Data fetch failed for ${symbol}: ${dataError.message}. No synthetic fallback will be used.`);
         }
 
         // Fail closed: synthetic prices must never be presented as a real stock backtest.
         quotes = (quotes || [])
-            .filter(q => q && q.date && Number.isFinite(q.close) && q.close > 0)
+            .filter(q => {
+                if (!q || !q.date) return false;
+                const open = Number(q.open ?? q.Open ?? q.close);
+                const high = Number(q.high ?? q.High);
+                const low = Number(q.low ?? q.Low);
+                const close = Number(q.close ?? q.Close);
+                const date = new Date(q.date).getTime();
+                return Number.isFinite(date) && Number.isFinite(open) && open > 0 &&
+                    Number.isFinite(high) && Number.isFinite(low) &&
+                    Number.isFinite(close) && close > 0 &&
+                    high >= Math.max(open, close) && low <= Math.min(open, close);
+            })
             .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-        // BacktestEngine needs a 200-bar warm-up plus a meaningful evaluation window.
-        if (quotes.length < 400) {
+        // A signal uses bar 200 and first executes at bar 201 open. Require at
+        // least 200 actual evaluation sessions after that first execution.
+        if (quotes.length < 401) {
             throw new Error(
-                `Insufficient real historical data for ${symbol}: received ${quotes.length} valid daily bars; at least 400 are required (200-bar warm-up plus at least 200 evaluation bars). No synthetic backtest was generated.`
+                `Insufficient real OHLC history for ${symbol}: received ${quotes.length} valid daily bars; at least 401 are required (200-bar warm-up plus 200 evaluation sessions plus next-session execution).`
             );
         }
 
@@ -77,8 +89,8 @@ async function runBacktest(symbol, strategyType, range = '2y') {
         // 3. Add benchmark
         // Compare with buy-and-hold over the same evaluation window used by
         // the strategy (the first 200 bars are indicator warm-up, not trading).
-        const evaluationStartIndex = 200;
-        const evaluationStartPrice = quotes[evaluationStartIndex].close;
+        const evaluationStartIndex = 201;
+        const evaluationStartPrice = quotes[evaluationStartIndex].open ?? quotes[evaluationStartIndex].Open ?? quotes[evaluationStartIndex].close;
         const evaluationEndPrice = quotes[quotes.length - 1].close;
         const benchmarkReturn = ((evaluationEndPrice - evaluationStartPrice) / evaluationStartPrice) * 100;
 
@@ -103,9 +115,10 @@ async function runBacktest(symbol, strategyType, range = '2y') {
             benchmarkReturn: benchmarkReturn.toFixed(2),
             dataSource: 'YAHOO_FINANCE_HISTORICAL',
             dataPoints: quotes.length,
-            evaluationBars: quotes.length - 200,
-            evaluationStartDate: quotes[200].date,
+            evaluationBars: quotes.length - 201,
+            evaluationStartDate: quotes[201].date,
             evaluationEndDate: quotes[quotes.length - 1].date,
+            executionModel: result.executionModel,
             simulated: false
         };
 
