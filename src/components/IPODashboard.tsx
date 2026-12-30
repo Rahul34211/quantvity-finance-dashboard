@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { getIPOs } from '../services/apiService';
-import { RefreshCw, Calendar, ArrowRight, TrendingUp, AlertTriangle, DollarSign, Clock, CheckCircle2 } from 'lucide-react';
+import { RefreshCw, Calendar, AlertTriangle, Clock } from 'lucide-react';
 import { clsx } from 'clsx';
 
 interface IPO {
