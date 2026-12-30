@@ -5,10 +5,10 @@ const {
 
 class QuantEngine {
     constructor(closes, highs, lows, volumes) {
-        this.closes = closes;
-        this.highs = highs;
-        this.lows = lows;
-        this.volumes = volumes;
+        this.closes = closes || [];
+        this.highs = highs || [];
+        this.lows = lows || [];
+        this.volumes = volumes || [];
         this.period = 14;
     }
 
@@ -151,27 +151,46 @@ class QuantEngine {
     // STRATEGY 4: Volume Flow (OBV)
     analyzeVolume() {
         const obv = OBV.calculate({ close: this.closes, volume: this.volumes });
-        const obvSlope = this.getSlope(obv, 5); // 5-day slope of OBV
+        const obvSlope = this.getSlope(obv, 5);
+        const recentVolumes = this.volumes.slice(-20).filter(v => Number.isFinite(v) && v > 0);
+        const averageVolume = recentVolumes.length
+            ? recentVolumes.reduce((sum, volume) => sum + volume, 0) / recentVolumes.length
+            : 0;
+        const normalizedSlope = averageVolume > 0 ? obvSlope / averageVolume : 0;
 
         let signal = 'HOLD';
         let confidence = 50;
-        let reason = 'Volume Neutral';
+        let reason = 'Volume flow is neutral';
 
-        if (obvSlope > 1000) { // Arbitrary threshold, needs tuning relative to asset
+        // Scale the OBV slope by average daily volume so thresholds work across
+        // low-volume and high-volume securities.
+        if (normalizedSlope > 0.2) {
             signal = 'BUY';
             confidence = 70;
-            reason = 'Strong Buying Pressure (Rising OBV)';
-        } else if (obvSlope < -1000) {
+            reason = 'OBV rising by more than 20% of average daily volume per session';
+        } else if (normalizedSlope < -0.2) {
             signal = 'SELL';
             confidence = 70;
-            reason = 'Strong Selling Pressure (Falling OBV)';
+            reason = 'OBV falling by more than 20% of average daily volume per session';
         }
 
-        return { name: 'Volume Flow', signal, confidence, reason, value: this.getLast(obv) };
+        return { name: 'Volume Flow', signal, confidence, reason, value: normalizedSlope };
     }
 
     // MAIN ANALYSIS FUNCTION
     runAnalysis() {
+        const lengths = [this.closes.length, this.highs.length, this.lows.length, this.volumes.length];
+        if (lengths.some(length => length < 210) || new Set(lengths).size !== 1) {
+            throw new Error('Insufficient or misaligned daily OHLCV history: 210 valid bars are required.');
+        }
+        const valid = this.closes.every((close, index) =>
+            Number.isFinite(close) && close > 0 &&
+            Number.isFinite(this.highs[index]) && this.highs[index] >= close &&
+            Number.isFinite(this.lows[index]) && this.lows[index] <= close &&
+            Number.isFinite(this.volumes[index]) && this.volumes[index] >= 0
+        );
+        if (!valid) throw new Error('Historical OHLCV data contains invalid or missing observations.');
+
         const strategies = [
             this.analyzeMomentum(),
             this.analyzeTrend(),
@@ -210,7 +229,7 @@ class QuantEngine {
             overallSignal,
             score: Math.round(finalScore),
             strategies,
-            summary: `Composite Score: ${Math.round(finalScore)}/100 based on ${strategies.length} quant models.`,
+            summary: `Indicator score: ${Math.round(finalScore)}/100 across ${strategies.length} technical models. This is not a probability of profit.`,
             timestamp: Date.now()
         };
     }
