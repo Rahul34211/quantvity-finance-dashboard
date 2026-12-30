@@ -137,7 +137,7 @@ function createNseMcpClient(fetchImpl = globalThis.fetch) {
             throw new Error('NSE MCP did not return a negotiated protocol version.');
         }
         session.protocolVersion = initialized.result.protocolVersion;
-        session.id = initialized.result.sessionId || null;
+        session.id = initialized.result.sessionId || session.id || null;
 
         await send({
             jsonrpc: '2.0',
