@@ -48,31 +48,16 @@ async function runBacktest(symbol, strategyType, range = '2y') {
             console.warn(`[Backtest] Data fetch failed for ${symbol}: ${dataError.message}. Proceeding to fallback.`);
         }
 
-        // Fallback: Generate Synthetic Data if fetch failed OR returned no data
-        if (!quotes || quotes.length < 50) {
-            console.log(`[Backtest] Generating synthetic data for ${symbol} due to insufficient data.`);
-            quotes = []; // Reset to be safe
-            let price = 1000;
-            const now = new Date();
-            const years = range === '5y' ? 5 : 2;
-            const days = years * 252;
+        // Fail closed: synthetic prices must never be presented as a real stock backtest.
+        quotes = (quotes || [])
+            .filter(q => q && q.date && Number.isFinite(q.close) && q.close > 0)
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-            for (let i = days; i >= 0; i--) {
-                const date = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-                const volatility = 0.02;
-                const drift = 0.0005;
-                const change = (Math.random() - 0.5) * volatility + drift;
-
-                price = price * (1 + change);
-                quotes.push({
-                    date: date.toISOString(),
-                    close: price,
-                    high: price * 1.015,
-                    low: price * 0.985,
-                    open: price,
-                    volume: Math.floor(Math.random() * 1000000)
-                });
-            }
+        // BacktestEngine needs a 200-bar warm-up plus a meaningful evaluation window.
+        if (quotes.length < 250) {
+            throw new Error(
+                `Insufficient real historical data for ${symbol}: received ${quotes.length} valid daily bars; at least 250 are required. No synthetic backtest was generated.`
+            );
         }
 
         // 2. Instantiate and Run Backtest Engine
@@ -112,7 +97,10 @@ async function runBacktest(symbol, strategyType, range = '2y') {
                 profitFactor: result.metrics.profitFactor.toFixed(2)
             },
             equityCurve: result.equityCurve,
-            benchmarkReturn: benchmarkReturn.toFixed(2)
+            benchmarkReturn: benchmarkReturn.toFixed(2),
+            dataSource: 'YAHOO_FINANCE_HISTORICAL',
+            dataPoints: quotes.length,
+            simulated: false
         };
 
     } catch (error) {
