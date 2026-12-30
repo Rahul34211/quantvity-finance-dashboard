@@ -429,6 +429,23 @@ app.get('/api/screener', async (req, res) => {
             page = 1, limit = 50
         } = req.query;
 
+        const metricFilterRequested = [
+            minPe, maxPe, minRoe, maxRoe, minMarketCap, maxMarketCap,
+            minPrice, maxPrice
+        ].some(value => value !== undefined && value !== null && value !== '');
+
+        if (metricFilterRequested || (sentiment && sentiment !== 'all') || (rating && rating !== 'all')) {
+            return res.status(503).json({
+                results: [],
+                total: 0,
+                page: Number(page) || 1,
+                totalPages: 0,
+                sectors: [],
+                dataStatus: 'FILTER_DATA_UNAVAILABLE',
+                warning: 'Valuation, profitability, broker-rating and sentiment fields are not yet available across the full stock universe. Those filters are disabled rather than returning misleading or incomplete matches. Sector and listing search remain available.'
+            });
+        }
+
         // Fetch universe
         const universe = await initializeUniverse();
 
