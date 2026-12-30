@@ -68,3 +68,42 @@ This acts as a "Save Point". If you break something later, you can always go bac
     taskkill /F /IM node.exe
     ```
     Then try `npm run dev` again.
+
+---
+
+## 🌐 Web Deployment
+
+The application can now be built as a browser-based React site and served by the Express API from the same origin.
+
+### Local web development
+
+```bash
+npm install
+npm run dev:web
+```
+
+Open the Vite URL printed by the terminal (normally `http://localhost:5173`). The Vite proxy forwards `/api` requests to the Express service on port 3001.
+
+### Production build and start
+
+```bash
+npm ci
+npm run build:web
+NODE_ENV=production npm start
+```
+
+The web build runs a strict TypeScript check and produces `dist/`. Express serves the built site and API from the same process. The server listens on the hosting platform's `PORT` environment variable, falling back to 3001.
+
+For a separate frontend/API origin, configure `VITE_API_BASE_URL` at build time (for example, `https://api.example.com/api`) and set `CORS_ORIGINS` on the API service to the exact trusted frontend origin(s).
+
+### Important production limitations
+
+This branch improves web hosting compatibility, but it is **not yet ready for a public multi-user financial service**:
+
+- There is no user authentication, authorization, or secure account isolation yet.
+- Portfolio and alert state is in process memory; it is not a durable multi-user database.
+- Yahoo Finance access and Screener.in HTML extraction are not a licensed institutional real-time data contract. Verify provider terms, freshness, coverage, and permitted use before production.
+- Options, macro calendar, FII/DII, bulk-deal, insider and some news fallback panels may contain simulated or theoretical data. The UI/API now label many such feeds, and they must not be treated as market facts.
+- Strategy scores are screening heuristics, not validated probabilities or guaranteed returns. Forward price targets are intentionally unavailable until an out-of-sample model is validated.
+
+Do not expose the current API publicly with real user portfolios until authentication, authorization, persistent storage, rate limiting, audit logging, and a security review are completed.
