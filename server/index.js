@@ -2028,36 +2028,62 @@ app.get('/api/sectors/rotation', async (req, res) => {
 // =====================================================
 app.get('/api/pre-market', async (req, res) => {
     try {
-        const [movers, news, commodities, crypto] = await Promise.all([
+        const [movers, rawNews, quoteResults] = await Promise.all([
             getTopMovers(yahooFinance, 'gainers', 5).catch(() => []),
             getMarketNews().catch(() => []),
-            // Get major indices/commodities
             Promise.all([
-                yahooFinance.quote('^NSEI').catch(() => null), // Nifty 50
-                yahooFinance.quote('GC=F').catch(() => null),   // Gold
-                yahooFinance.quote('CL=F').catch(() => null)    // Crude Oil
-            ]).catch(() => []),
-            // Get top cryptos
-            Promise.all([
+                yahooFinance.quote('^NSEI').catch(() => null),
+                yahooFinance.quote('GC=F').catch(() => null),
+                yahooFinance.quote('CL=F').catch(() => null),
                 yahooFinance.quote('BTC-USD').catch(() => null)
-            ]).catch(() => [])
+            ])
         ]);
+
+        const marketNames = [
+            { symbol: '^NSEI', name: 'NIFTY 50' },
+            { symbol: 'GC=F', name: 'Gold' },
+            { symbol: 'CL=F', name: 'Crude Oil' },
+            { symbol: 'BTC-USD', name: 'Bitcoin' }
+        ];
+        const globalMarkets = quoteResults.flatMap((quote, index) => {
+            if (!quote || !Number.isFinite(quote.regularMarketPrice) || quote.regularMarketPrice <= 0) return [];
+            return [{
+                ...marketNames[index],
+                price: quote.regularMarketPrice,
+                change: quote.regularMarketChange ?? null,
+                changePercent: quote.regularMarketChangePercent ?? null,
+                currency: quote.currency || null,
+                timestamp: quote.regularMarketTime ? new Date(quote.regularMarketTime * 1000).toISOString() : null,
+                source: 'YAHOO_FINANCE'
+            }];
+        });
+        const verifiedNews = (rawNews || [])
+            .filter(item => !item.simulated && item.dataSource === 'RSS_FEED')
+            .slice(0, 5);
 
         res.json({
             timestamp: new Date().toISOString(),
-            status: 'Market is currently CLOSED (Pre-market logic active)',
-            globalIndices: {
-                nifty: commodities[0]?.regularMarketPrice,
-                niftyChange: commodities[0]?.regularMarketChangePercent,
-                gold: commodities[1]?.regularMarketPrice,
-                crude: commodities[2]?.regularMarketPrice
-            },
-            news: news.slice(0, 5),
-            topMovers: movers.slice(0, 5),
-            crypto: crypto[0]
+            dataStatus: globalMarkets.length ? 'PARTIAL_REAL_MARKET_SNAPSHOT' : 'MARKET_QUOTES_UNAVAILABLE',
+            globalMarkets,
+            topMovers: (movers || []).slice(0, 5),
+            topNews: verifiedNews,
+            outlook: 'UNAVAILABLE',
+            fiidii: null,
+            recommendation: 'Market snapshot only. Verified FII/DII flows, broker consensus and a validated market-outlook model are not connected. No market-wide BUY/SELL call is issued.',
+            warning: 'Quote and news availability varies by provider. This is not a real-time institutional terminal feed.'
         });
-    } catch (e) {
-        res.status(500).json({ error: e.message });
+    } catch (error) {
+        res.status(503).json({
+            timestamp: new Date().toISOString(),
+            dataStatus: 'UNAVAILABLE',
+            globalMarkets: [],
+            topMovers: [],
+            topNews: [],
+            outlook: 'UNAVAILABLE',
+            fiidii: null,
+            recommendation: 'Pre-market snapshot is unavailable. No market-outlook signal is generated.',
+            warning: error.message
+        });
     }
 });
 
