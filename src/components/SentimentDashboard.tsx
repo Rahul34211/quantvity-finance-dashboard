@@ -137,7 +137,8 @@ export default function SentimentDashboard() {
                             {/* Marker */}
                             <div className="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_10px_white] transition-all duration-1000"
                                 style={{
-                                    left: marketMood === 'EXTREME FEAR' ? '10%' :
+                                    left: marketMood === 'UNAVAILABLE' ? '50%' :
+                                    marketMood === 'EXTREME FEAR' ? '10%' :
                                         marketMood === 'FEAR' ? '30%' :
                                             marketMood === 'NEUTRAL' ? '50%' :
                                                 marketMood === 'GREED' ? '70%' : '90%'
@@ -192,7 +193,7 @@ export default function SentimentDashboard() {
                                         <td className="py-3 px-2 font-medium text-slate-300">{trade.company}</td>
                                         <td className="py-3 px-2 text-slate-400">
                                             <div>{trade.insiderName}</div>
-                                            <div className="text-[10px] text-slate-600">{trade.designation}</div>
+                                            <div className="text-[10px] text-slate-600">{trade.designation}{trade.simulated ? ' • DEMO' : ''}</div>
                                         </td>
                                         <td className="py-3 px-2 text-right">
                                             <span className={clsx(
@@ -216,10 +217,12 @@ export default function SentimentDashboard() {
                 <div className="bg-slate-900/50 border border-slate-800 rounded-xl p-4">
                     <h3 className="text-sm font-semibold flex items-center gap-2 mb-4 text-slate-200">
                         <Users className="w-4 h-4 text-blue-400" />
-                        Analyst Consensus (Top Heavyweights)
+                        Broker Analyst Consensus
                     </h3>
                     <div className="space-y-4">
-                        {analystRatings.map((rating, i) => (
+                        {analystRatings.length === 0 ? (
+                            <p className="text-xs text-slate-500">Unavailable: no verified broker-consensus provider is connected. Analyst counts, ratings and price targets are not displayed.</p>
+                        ) : analystRatings.map((rating, i) => (
                             <div key={i} className="flex items-center gap-4 group">
                                 <div className="w-16 font-bold text-sm text-slate-300">{rating.symbol}</div>
                                 <div className="flex-1">
