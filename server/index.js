@@ -202,54 +202,6 @@ async function safeYahooQuote(symbolOrList) {
     }
 }
 
-// Reference fallback quotes so UI stays functional during Yahoo 429 / offline periods
-const FALLBACK_REFERENCE = {
-    'RELIANCE': { shortName: 'Reliance Industries', regularMarketPrice: 1388.50, regularMarketChange: -12.20, regularMarketChangePercent: -0.87, marketCap: 18750000000000, trailingPE: 26.4 },
-    'TCS': { shortName: 'Tata Consultancy Services', regularMarketPrice: 4180.75, regularMarketChange: 22.50, regularMarketChangePercent: 0.54, marketCap: 15100000000000, trailingPE: 31.2 },
-    'INFY': { shortName: 'Infosys Ltd', regularMarketPrice: 1920.30, regularMarketChange: 12.45, regularMarketChangePercent: 0.65, marketCap: 7970000000000, trailingPE: 28.5 },
-    'HDFCBANK': { shortName: 'HDFC Bank', regularMarketPrice: 1825.00, regularMarketChange: 15.75, regularMarketChangePercent: 0.87, marketCap: 13900000000000, trailingPE: 19.8 },
-    'ICICIBANK': { shortName: 'ICICI Bank', regularMarketPrice: 1245.60, regularMarketChange: 8.30, regularMarketChangePercent: 0.67, marketCap: 8780000000000, trailingPE: 18.6 },
-    'SBIN': { shortName: 'State Bank of India', regularMarketPrice: 825.70, regularMarketChange: -5.30, regularMarketChangePercent: -0.64, marketCap: 7370000000000, trailingPE: 10.4 },
-    'ITC': { shortName: 'ITC Ltd', regularMarketPrice: 465.80, regularMarketChange: 3.20, regularMarketChangePercent: 0.69, marketCap: 5820000000000, trailingPE: 28.1 },
-    'BHARTIARTL': { shortName: 'Bharti Airtel', regularMarketPrice: 1680.40, regularMarketChange: 25.60, regularMarketChangePercent: 1.55, marketCap: 9850000000000, trailingPE: 56.3 },
-    'WIPRO': { shortName: 'Wipro Ltd', regularMarketPrice: 485.30, regularMarketChange: -2.15, regularMarketChangePercent: -0.44, marketCap: 2530000000000, trailingPE: 21.9 },
-    'TATAMOTORS': { shortName: 'Tata Motors', regularMarketPrice: 790.25, regularMarketChange: 8.45, regularMarketChangePercent: 1.08, marketCap: 2910000000000, trailingPE: 9.2 },
-    'BTC-USD': { shortName: 'Bitcoin', regularMarketPrice: 99500, regularMarketChange: 1850, regularMarketChangePercent: 1.89, marketCap: 1960000000000 },
-    'ETH-USD': { shortName: 'Ethereum', regularMarketPrice: 3850, regularMarketChange: 75, regularMarketChangePercent: 1.99, marketCap: 463000000000 },
-    'GC=F': { shortName: 'Gold Futures', regularMarketPrice: 2645.50, regularMarketChange: 18.20, regularMarketChangePercent: 0.69, regularMarketDayHigh: 2658.00, regularMarketDayLow: 2624.10, fiftyDayAverage: 2610.00 },
-    'SI=F': { shortName: 'Silver Futures', regularMarketPrice: 31.25, regularMarketChange: 0.42, regularMarketChangePercent: 1.36, regularMarketDayHigh: 31.60, regularMarketDayLow: 30.78, fiftyDayAverage: 30.90 },
-    'PL=F': { shortName: 'Platinum Futures', regularMarketPrice: 952.40, regularMarketChange: 6.10, regularMarketChangePercent: 0.64, regularMarketDayHigh: 960.00, regularMarketDayLow: 944.00, fiftyDayAverage: 965.00 },
-    'CL=F': { shortName: 'Crude Oil Futures', regularMarketPrice: 71.80, regularMarketChange: -0.55, regularMarketChangePercent: -0.76, regularMarketDayHigh: 72.90, regularMarketDayLow: 71.10, fiftyDayAverage: 70.40 }
-};
-
-function buildFallbackQuote(symbol) {
-    const mapped = mapSymbol(symbol);
-    const clean = mapped.replace('.NS', '').replace('.BO', '');
-    const ref = FALLBACK_REFERENCE[mapped] || FALLBACK_REFERENCE[clean];
-    if (ref) {
-        return {
-            symbol: mapped,
-            ...ref,
-            source: 'FALLBACK_CACHE',
-            timestamp: new Date()
-        };
-    }
-    const seed = clean.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-    const price = Number((120 + (seed % 3800) + ((seed % 97) / 100)).toFixed(2));
-    const changePct = Number((((seed % 500) - 250) / 100).toFixed(2));
-    const change = Number(((price * changePct) / 100).toFixed(2));
-    const match = TOP_STOCKS.find(s => s.symbol === clean);
-    return {
-        symbol: mapped,
-        shortName: match ? match.name : clean,
-        regularMarketPrice: match && match.price ? match.price : price,
-        regularMarketChange: change,
-        regularMarketChangePercent: changePct,
-        marketCap: match && match.marketCap ? match.marketCap * 10000000 : undefined,
-        source: 'FALLBACK_CACHE',
-        timestamp: new Date()
-    };
-}
 
 const app = express();
 const PORT = Number(process.env.PORT || 3001);
@@ -1513,220 +1465,91 @@ app.get('/api/portfolio/:userId/value', async (req, res) => {
     });
 });
 app.get('/api/crypto', async (req, res) => {
+    const cryptoMap = {
+        bitcoin: { symbol: 'BTC', name: 'Bitcoin' },
+        ethereum: { symbol: 'ETH', name: 'Ethereum' },
+        solana: { symbol: 'SOL', name: 'Solana' },
+        ripple: { symbol: 'XRP', name: 'XRP' },
+        cardano: { symbol: 'ADA', name: 'Cardano' },
+        dogecoin: { symbol: 'DOGE', name: 'Dogecoin' },
+        binancecoin: { symbol: 'BNB', name: 'Binance Coin' },
+        polkadot: { symbol: 'DOT', name: 'Polkadot' },
+        uniswap: { symbol: 'UNI', name: 'Uniswap' },
+        chainlink: { symbol: 'LINK', name: 'Chainlink' },
+        litecoin: { symbol: 'LTC', name: 'Litecoin' },
+        'bitcoin-cash': { symbol: 'BCH', name: 'Bitcoin Cash' },
+        'matic-network': { symbol: 'MATIC', name: 'Polygon' },
+        'avalanche-2': { symbol: 'AVAX', name: 'Avalanche' },
+        tron: { symbol: 'TRX', name: 'Tron' },
+        'shiba-inu': { symbol: 'SHIB', name: 'Shiba Inu' },
+        cosmos: { symbol: 'ATOM', name: 'Cosmos' },
+        'leo-token': { symbol: 'LEO', name: 'LEO Token' },
+        monero: { symbol: 'XMR', name: 'Monero' },
+        stellar: { symbol: 'XLM', name: 'Stellar' },
+        'ethereum-classic': { symbol: 'ETC', name: 'Ethereum Classic' },
+        near: { symbol: 'NEAR', name: 'NEAR Protocol' },
+        optimism: { symbol: 'OP', name: 'Optimism' },
+        arbitrum: { symbol: 'ARB', name: 'Arbitrum' },
+        aptos: { symbol: 'APT', name: 'Aptos' },
+        sui: { symbol: 'SUI', name: 'Sui' },
+        pepe: { symbol: 'PEPE', name: 'Pepe' },
+        bonk: { symbol: 'BONK', name: 'Bonk' }
+    };
+
     try {
-        // Fetch live USD/INR rate for accurate currency conversion
-        let liveRate = 84.45; // Default fallback
-        try {
-            const rateQuote = await fetchYahooChartQuote('USDINR=X');
-            if (rateQuote && rateQuote.regularMarketPrice) {
-                liveRate = rateQuote.regularMarketPrice;
-            }
-        } catch (e) {
-            console.warn('Could not fetch live USD/INR rate, using fallback:', liveRate);
-        }
-
-        // Try CoinGecko first (free, no API key, returns INR prices directly)
-        const coinIds = [
-            'bitcoin', 'ethereum', 'solana', 'ripple', 'cardano', 'dogecoin', 'binancecoin',
-            'polkadot', 'uniswap', 'chainlink', 'litecoin', 'bitcoin-cash', 'matic-network',
-            'avalanche-2', 'tron', 'shiba-inu', 'cosmos', 'leo-token', 'monero', 'stellar',
-            'ethereum-classic', 'near', 'optimism', 'arbitrum', 'aptos', 'sui', 'pepe', 'bonk'
-        ].join(',');
-
-        const coingeckoUrl = `https://api.coingecko.com/api/v3/simple/price?ids=${coinIds}&vs_currencies=inr,usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`;
-
+        const ids = Object.keys(cryptoMap).join(',');
+        const url = `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=inr,usd&include_24hr_change=true&include_market_cap=true&include_24hr_vol=true`;
         const https = require('https');
-        const coingeckoData = await new Promise((resolve, reject) => {
-            const options = {
-                headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
-                },
+        const payload = await new Promise((resolve, reject) => {
+            const request = https.get(url, {
+                headers: { 'User-Agent': 'Quantvity/1.0' },
                 timeout: 8000
-            };
-            https.get(coingeckoUrl, options, (response) => {
-                let data = '';
-                response.on('data', chunk => data += chunk);
+            }, response => {
+                let body = '';
+                response.on('data', chunk => body += chunk);
                 response.on('end', () => {
-                    try {
-                        resolve(JSON.parse(data));
-                    } catch (e) {
-                        reject(e);
-                    }
+                    if (response.statusCode !== 200) return reject(new Error(`CoinGecko HTTP ${response.statusCode}`));
+                    try { resolve(JSON.parse(body)); } catch (error) { reject(error); }
                 });
-            }).on('error', reject);
-        });
-
-        const cryptoMap = {
-            bitcoin: { symbol: 'BTC', name: 'Bitcoin' },
-            ethereum: { symbol: 'ETH', name: 'Ethereum' },
-            solana: { symbol: 'SOL', name: 'Solana' },
-            ripple: { symbol: 'XRP', name: 'XRP' },
-            cardano: { symbol: 'ADA', name: 'Cardano' },
-            dogecoin: { symbol: 'DOGE', name: 'Dogecoin' },
-            binancecoin: { symbol: 'BNB', name: 'Binance Coin' },
-            polkadot: { symbol: 'DOT', name: 'Polkadot' },
-            uniswap: { symbol: 'UNI', name: 'Uniswap' },
-            chainlink: { symbol: 'LINK', name: 'Chainlink' },
-            litecoin: { symbol: 'LTC', name: 'Litecoin' },
-            'bitcoin-cash': { symbol: 'BCH', name: 'Bitcoin Cash' },
-            'matic-network': { symbol: 'MATIC', name: 'Polygon' },
-            'avalanche-2': { symbol: 'AVAX', name: 'Avalanche' },
-            tron: { symbol: 'TRX', name: 'Tron' },
-            'shiba-inu': { symbol: 'SHIB', name: 'Shiba Inu' },
-            cosmos: { symbol: 'ATOM', name: 'Cosmos' },
-            'leo-token': { symbol: 'LEO', name: 'LEO Token' },
-            monero: { symbol: 'XMR', name: 'Monero' },
-            stellar: { symbol: 'XLM', name: 'Stellar' },
-            'ethereum-classic': { symbol: 'ETC', name: 'Ethereum Classic' },
-            near: { symbol: 'NEAR', name: 'NEAR Protocol' },
-            optimism: { symbol: 'OP', name: 'Optimism' },
-            arbitrum: { symbol: 'ARB', name: 'Arbitrum' },
-            aptos: { symbol: 'APT', name: 'Aptos' },
-            sui: { symbol: 'SUI', name: 'Sui' },
-            pepe: { symbol: 'PEPE', name: 'Pepe' },
-            bonk: { symbol: 'BONK', name: 'Bonk' }
-        };
-
-        // Validate format: CoinGecko should return object with coin keys
-        if (!coingeckoData || coingeckoData.status || Object.keys(coingeckoData).length < 5) {
-            throw new Error('Invalid CoinGecko Response (likely rate limit or status error)');
-        }
-
-        const data = Object.entries(coingeckoData).map(([id, prices]) => {
-            // CoinGecko provides INR directly, but we verify with our liveRate if needed
-            const priceUSD = prices.usd;
-            const priceINR = prices.inr || (priceUSD * liveRate);
-
-            return {
-                symbol: cryptoMap[id]?.symbol || id.toUpperCase(),
-                name: cryptoMap[id]?.name || id,
-                price: priceUSD,
-                priceINR: priceINR,
-                change: prices.usd_24h_change || 0,
-                changePercent: prices.usd_24h_change || 0,
-                marketCap: prices.usd_market_cap || 0,
-                volume: prices.usd_24h_vol || 0,
-                source: 'COINGECKO',
-                usdInrRate: liveRate
-            };
-        });
-
-        res.json(data);
-    } catch (error) {
-        console.error('CoinGecko API error or timeout, falling back to Yahoo Finance:', error.message);
-
-        // Fallback to Yahoo Finance
-        try {
-            // Refresh live rate for fallback too
-            let liveRate = 84.45;
-            try {
-                const rateQuote = await yahooFinance.quote('USDINR=X');
-                if (rateQuote && rateQuote.regularMarketPrice) {
-                    liveRate = rateQuote.regularMarketPrice;
-                }
-            } catch (e) { }
-
-            const cryptos = [
-                'BTC-USD', 'ETH-USD', 'SOL-USD', 'XRP-USD', 'ADA-USD', 'DOGE-USD',
-                'BNB-USD', 'DOT-USD', 'UNI-USD', 'LINK-USD', 'LTC-USD', 'BCH-USD', 'MATIC-USD',
-                'AVAX-USD', 'TRX-USD', 'SHIB-USD', 'ATOM-USD', 'XMR-USD', 'XLM-USD', 'ETC-USD',
-                'NEAR-USD', 'OP-USD', 'ARB-USD', 'APT-USD', 'SUI-USD', 'PEPE-USD', 'BONK-USD', 'LEO-USD'
-            ];
-
-            // Parallel Fetch for Yahoo Finance
-            const yahooResults = await Promise.allSettled(cryptos.map(symbol => yahooFinance.quote(symbol)));
-
-            const data = [];
-            yahooResults.forEach((result, index) => {
-                const symbol = cryptos[index];
-                if (result.status === 'fulfilled' && result.value) {
-                    const quote = result.value;
-                    data.push({
-                        symbol: symbol.replace('-USD', ''),
-                        name: quote.shortName || symbol,
-                        price: quote.regularMarketPrice,
-                        priceINR: quote.regularMarketPrice * liveRate,
-                        change: quote.regularMarketChange,
-                        changePercent: quote.regularMarketChangePercent,
-                        marketCap: quote.marketCap,
-                        volume: quote.regularMarketVolume,
-                        source: 'YAHOO',
-                        usdInrRate: liveRate
-                    });
-                } else {
-                    // Fallback for individual crypto failure
-                    const fallbacks = {
-                        'BTC-USD': { price: 98000, change: 2.5 },
-                        'ETH-USD': { price: 3800, change: 1.8 },
-                        'SOL-USD': { price: 145, change: 4.2 },
-                        'XRP-USD': { price: 2.50, change: -1.2 },
-                        'ADA-USD': { price: 1.10, change: 0.5 },
-                        'DOGE-USD': { price: 0.42, change: 5.5 }
-                    };
-                    const fallback = fallbacks[symbol] || { price: 100, change: 0 };
-                    data.push({
-                        symbol: symbol.replace('-USD', ''),
-                        name: symbol.replace('-USD', ''),
-                        price: fallback.price,
-                        priceINR: fallback.price * liveRate,
-                        change: fallback.price * (fallback.change / 100),
-                        changePercent: fallback.change,
-                        marketCap: 0,
-                        volume: 0,
-                        source: 'FALLBACK',
-                        usdInrRate: liveRate
-                    });
-                }
             });
+            request.on('error', reject);
+            request.on('timeout', () => request.destroy(new Error('CoinGecko request timed out')));
+        });
 
-            res.json(data);
-        } catch (fallbackError) {
-            // Ultimate fallback - return hardcoded data for all 28 cryptos
-            console.error('All crypto APIs failed, returning hardcoded fallback data');
-            const liveRate = 84.45;
-            const hardcodedCryptos = [
-                { symbol: 'BTC', name: 'Bitcoin', price: 98500, change: 2.1 },
-                { symbol: 'ETH', name: 'Ethereum', price: 3850, change: 1.5 },
-                { symbol: 'SOL', name: 'Solana', price: 148, change: 3.2 },
-                { symbol: 'XRP', name: 'XRP', price: 2.55, change: -0.8 },
-                { symbol: 'ADA', name: 'Cardano', price: 1.12, change: 0.6 },
-                { symbol: 'DOGE', name: 'Dogecoin', price: 0.42, change: 5.2 },
-                { symbol: 'BNB', name: 'Binance Coin', price: 715, change: 0.9 },
-                { symbol: 'DOT', name: 'Polkadot', price: 8.50, change: 1.2 },
-                { symbol: 'UNI', name: 'Uniswap', price: 16.80, change: 2.5 },
-                { symbol: 'LINK', name: 'Chainlink', price: 25.50, change: 1.8 },
-                { symbol: 'LTC', name: 'Litecoin', price: 125, change: 0.5 },
-                { symbol: 'BCH', name: 'Bitcoin Cash', price: 485, change: 1.1 },
-                { symbol: 'MATIC', name: 'Polygon', price: 0.58, change: 2.3 },
-                { symbol: 'AVAX', name: 'Avalanche', price: 42, change: 3.5 },
-                { symbol: 'TRX', name: 'Tron', price: 0.28, change: 0.8 },
-                { symbol: 'SHIB', name: 'Shiba Inu', price: 0.000028, change: 4.2 },
-                { symbol: 'ATOM', name: 'Cosmos', price: 11.20, change: 1.5 },
-                { symbol: 'XMR', name: 'Monero', price: 185, change: 0.3 },
-                { symbol: 'XLM', name: 'Stellar', price: 0.48, change: 1.9 },
-                { symbol: 'ETC', name: 'Ethereum Classic', price: 32, change: 2.1 },
-                { symbol: 'NEAR', name: 'NEAR Protocol', price: 7.20, change: 4.5 },
-                { symbol: 'OP', name: 'Optimism', price: 2.85, change: 3.8 },
-                { symbol: 'ARB', name: 'Arbitrum', price: 1.45, change: 2.9 },
-                { symbol: 'APT', name: 'Aptos', price: 12.50, change: 1.7 },
-                { symbol: 'SUI', name: 'Sui', price: 4.80, change: 6.2 },
-                { symbol: 'PEPE', name: 'Pepe', price: 0.000021, change: 8.5 },
-                { symbol: 'BONK', name: 'Bonk', price: 0.000035, change: 7.1 },
-                { symbol: 'LEO', name: 'LEO Token', price: 9.50, change: 0.2 }
-            ];
-            res.json(hardcodedCryptos.map(c => ({
-                symbol: c.symbol,
-                name: c.name,
-                price: c.price,
-                priceINR: c.price * liveRate,
-                change: c.price * (c.change / 100),
-                changePercent: c.change,
-                marketCap: 0,
-                volume: 0,
-                source: 'FALLBACK',
-                usdInrRate: liveRate
-            })));
+        const data = Object.entries(payload || {}).flatMap(([id, prices]) => {
+            const mapping = cryptoMap[id];
+            const usd = Number(prices?.usd);
+            const inr = Number(prices?.inr);
+            if (!mapping || !Number.isFinite(usd) || usd <= 0 || !Number.isFinite(inr) || inr <= 0) return [];
+            return [{
+                symbol: mapping.symbol,
+                name: mapping.name,
+                price: usd,
+                priceINR: inr,
+                changePercent: Number.isFinite(prices.usd_24h_change) ? prices.usd_24h_change : null,
+                marketCap: Number.isFinite(prices.usd_market_cap) ? prices.usd_market_cap : null,
+                volume: Number.isFinite(prices.usd_24h_vol) ? prices.usd_24h_vol : null,
+                source: 'COINGECKO',
+                dataStatus: 'LIVE_PROVIDER',
+                timestamp: new Date().toISOString()
+            }];
+        });
+
+        if (data.length === 0) {
+            return res.status(503).json({
+                data: [],
+                dataStatus: 'UNAVAILABLE',
+                error: 'No verified crypto quotes were returned by the provider.'
+            });
         }
+        return res.json({ data, dataStatus: 'LIVE_PROVIDER' });
+    } catch (error) {
+        console.error('Crypto provider unavailable:', error.message);
+        return res.status(503).json({
+            data: [],
+            dataStatus: 'UNAVAILABLE',
+            error: 'Live crypto prices are temporarily unavailable. No fallback prices are returned.'
+        });
     }
 });
 
@@ -1737,110 +1560,97 @@ app.get('/api/crypto', async (req, res) => {
 app.get('/api/strategies/all-recommendations', async (req, res) => {
     try {
         const { QuantEngine } = require('./services/quantEngine');
-        const universe = await initializeUniverse(); // Get our expanded universe
-
-        // Filter for liquid stocks only (simple volume check or top 50 by market cap)
-        // For performance in this demo, we'll pick top 20 random from top 100
-        const topUniverse = universe.slice(0, 100);
-        const candidates = topUniverse.sort(() => 0.5 - Math.random()).slice(0, 20);
+        const universe = await initializeUniverse();
+        const candidates = universe.slice(0, 20); // Deterministic bounded scan; not a full market scan.
 
         const strategies = {
-            'value': { name: 'Warren Buffett Value', picks: [] },
-            'growth': { name: 'Rakesh Jhunjhunwala Growth', picks: [] },
-            'momentum': { name: 'Quant Momentum', picks: [] }
+            value: {
+                name: 'Value / GARP',
+                picks: [],
+                dataStatus: 'UNAVAILABLE',
+                warning: 'A point-in-time, verified fundamentals and valuation dataset is not connected to this scan.'
+            },
+            growth: {
+                name: 'Fundamental Growth',
+                picks: [],
+                dataStatus: 'UNAVAILABLE',
+                warning: 'Verified earnings growth and analyst-estimate history are not available in this scan.'
+            },
+            momentum: {
+                name: 'Quant Technical Momentum',
+                picks: [],
+                dataStatus: 'PARTIAL_REAL_DATA',
+                warning: 'Rule-based technical signals only; scores are not win probabilities.'
+            }
         };
 
-        const analysisResults = await Promise.all(candidates.map(async (stock) => {
+        const results = await Promise.all(candidates.map(async stock => {
+            const symbol = mapSymbol(stock.symbol);
             try {
-                // Get historical data for quant analysis
-                const quote = await yahooFinance.quote(mapSymbol(stock.symbol));
-                if (!quote) return null;
+                const [quote, history] = await Promise.all([
+                    yahooFinance.quote(symbol),
+                    yahooFinance.chart(symbol, {
+                        period1: new Date(Date.now() - 500 * 24 * 60 * 60 * 1000),
+                        interval: '1d'
+                    })
+                ]);
+                const bars = (history?.quotes || [])
+                    .filter(q => q &&
+                        Number.isFinite(q.close) && q.close > 0 &&
+                        Number.isFinite(q.high) && Number.isFinite(q.low) &&
+                        Number.isFinite(q.volume) && q.high >= q.close && q.low <= q.close)
+                    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+                if (!quote || !Number.isFinite(quote.regularMarketPrice) || bars.length < 210) return null;
 
-                const history = await yahooFinance.chart(mapSymbol(stock.symbol), { period1: new Date(Date.now() - 365 * 24 * 60 * 60 * 1000), interval: '1d' });
-                if (!history || !history.quotes || history.quotes.length < 50) return null;
-
-                const quotes = history.quotes.filter(q => q.close);
-                const closes = quotes.map(q => q.close);
-                const highs = quotes.map(q => q.high);
-                const lows = quotes.map(q => q.low);
-                const volumes = quotes.map(q => q.volume);
-
-                const engine = new QuantEngine(closes, highs, lows, volumes);
+                const engine = new QuantEngine(
+                    bars.map(q => q.close),
+                    bars.map(q => q.high),
+                    bars.map(q => q.low),
+                    bars.map(q => q.volume)
+                );
                 const analysis = engine.runAnalysis();
-
                 return {
                     symbol: stock.symbol,
-                    name: stock.name,
+                    name: quote.shortName || stock.name,
                     price: quote.regularMarketPrice,
-                    change: quote.regularMarketChangePercent,
-                    analysis
+                    change: quote.regularMarketChangePercent ?? null,
+                    score: analysis.score,
+                    signal: analysis.overallSignal,
+                    reason: analysis.summary,
+                    historyBars: bars.length,
+                    dataTimestamp: quote.regularMarketTime ? new Date(quote.regularMarketTime * 1000).toISOString() : null
                 };
-            } catch (e) {
-                console.warn(`Quant analysis failed for ${stock.symbol}`, e.message);
+            } catch (error) {
+                console.warn(`Technical scan skipped ${stock.symbol}: ${error.message}`);
                 return null;
             }
         }));
 
-        const validResults = analysisResults.filter(r => r !== null);
-
-        // Classify into strategies based on signals
-        validResults.forEach(res => {
-            const { analysis } = res;
-            const momentumStrat = analysis.strategies.find(s => s.name.includes('Momentum'));
-            const trendStrat = analysis.strategies.find(s => s.name.includes('Trend'));
-            const volStrat = analysis.strategies.find(s => s.name.includes('Volatility'));
-
-            // Momentum Picks
-            if (momentumStrat && (momentumStrat.signal === 'STRONG_BUY' || momentumStrat.signal === 'BUY')) {
+        results.filter(Boolean).forEach(result => {
+            if (['BUY', 'STRONG_BUY'].includes(result.signal)) {
                 strategies.momentum.picks.push({
-                    symbol: res.symbol,
-                    name: res.name,
-                    score: analysis.score,
-                    recommendation: momentumStrat.signal,
-                    reason: momentumStrat.reason,
-                    price: res.price,
-                    change: res.change
-                });
-            }
-
-            // Value / Reversal Picks (Volatility Oversold)
-            if (volStrat && volStrat.signal === 'BUY' && trendStrat.signal === 'STRONG_BUY') {
-                strategies.value.picks.push({
-                    symbol: res.symbol,
-                    name: res.name,
-                    score: analysis.score,
-                    recommendation: 'STRONG BUY',
-                    reason: `${volStrat.reason} in Uptrend`,
-                    price: res.price,
-                    change: res.change
-                });
-            }
-
-            // Growth (High Score General)
-            if (analysis.score > 70) {
-                strategies.growth.picks.push({
-                    symbol: res.symbol,
-                    name: res.name,
-                    score: analysis.score,
-                    recommendation: analysis.overallSignal,
-                    reason: `High composite score: ${analysis.score}/100`,
-                    price: res.price,
-                    change: res.change
+                    ...result,
+                    recommendation: result.signal.replace('_', ' ')
                 });
             }
         });
+        strategies.momentum.picks.sort((a, b) => b.score - a.score);
+        strategies.momentum.picks = strategies.momentum.picks.slice(0, 5);
 
-        // Sort and limit
-        ['value', 'growth', 'momentum'].forEach(key => {
-            strategies[key].picks.sort((a, b) => b.score - a.score);
-            strategies[key].picks = strategies[key].picks.slice(0, 5);
+        res.json({
+            timestamp: new Date().toISOString(),
+            scanned: results.filter(Boolean).length,
+            sampleSize: candidates.length,
+            universeStatus: 'DETERMINISTIC_SAMPLE_NOT_FULL_MARKET',
+            strategies
         });
-
-        res.json({ strategies });
     } catch (error) {
         console.error('Strategies Error:', error.message);
-        // Fallback
-        res.json({ strategies: {} });
+        res.status(503).json({
+            strategies: {},
+            dataStatus: 'UNAVAILABLE',
+            error: 'Verified strategy scan could not be completed.'
+        });
     }
 });
 
@@ -1858,65 +1668,50 @@ app.get('/api/backtest/:symbol', async (req, res) => {
 
 app.get('/api/commodities', async (req, res) => {
     try {
-        const commodities = [
-            { symbol: 'GC=F', name: 'Gold', unit: '10g' },
-            { symbol: 'SI=F', name: 'Silver', unit: 'kg' },
-            { symbol: 'PL=F', name: 'Platinum', unit: '10g' },
+        const instruments = [
+            { symbol: 'GC=F', name: 'Gold', unit: 'troy oz' },
+            { symbol: 'SI=F', name: 'Silver', unit: 'troy oz' },
+            { symbol: 'PL=F', name: 'Platinum', unit: 'troy oz' },
             { symbol: 'CL=F', name: 'Crude Oil', unit: 'bbl' }
         ];
+        const [fx, ...quotes] = await Promise.all([
+            safeYahooQuote('USDINR=X').catch(() => null),
+            ...instruments.map(item => safeYahooQuote(item.symbol).catch(() => null))
+        ]);
+        const usdInr = Number(fx?.regularMarketPrice);
+        const data = instruments.flatMap((instrument, index) => {
+            const quote = quotes[index];
+            const price = Number(quote?.regularMarketPrice);
+            if (!Number.isFinite(price) || price <= 0) return [];
+            const priceINR = Number.isFinite(usdInr) && usdInr > 0 ? price * usdInr : null;
+            return [{
+                symbol: instrument.symbol,
+                name: instrument.name,
+                price,
+                priceINR: priceINR === null ? null : Math.round(priceINR),
+                unit: instrument.unit,
+                change: quote.regularMarketChange ?? null,
+                changePercent: quote.regularMarketChangePercent ?? null,
+                dayHigh: quote.regularMarketDayHigh ?? null,
+                dayLow: quote.regularMarketDayLow ?? null,
+                fiftyDayAvg: quote.fiftyDayAverage ?? null,
+                source: 'YAHOO_FINANCE',
+                dataStatus: 'LIVE_PROVIDER',
+                usdInrAvailable: priceINR !== null,
+                timestamp: quote.regularMarketTime ? new Date(quote.regularMarketTime * 1000).toISOString() : null
+            }];
+        });
 
-        const data = [];
-
-        // Fetch live USD/INR rate
-        let usdInr = 84.45; // Default fallback
-        try {
-            const rateQuote = await safeYahooQuote('USDINR=X');
-            if (rateQuote && rateQuote.regularMarketPrice) {
-                usdInr = rateQuote.regularMarketPrice;
-            }
-        } catch (e) {
-            console.warn('Could not fetch live USD/INR rate for commodities, using fallback:', usdInr);
+        if (data.length === 0) {
+            return res.status(503).json({
+                data: [],
+                dataStatus: 'UNAVAILABLE',
+                error: 'Verified commodity quotes are temporarily unavailable.'
+            });
         }
-
-        for (const commodity of commodities) {
-            let quote = null;
-            let source = 'YAHOO';
-            try {
-                quote = await safeYahooQuote(commodity.symbol);
-            } catch (e) {
-                console.warn(`Using fallback for ${commodity.symbol}: ${e.message}`);
-                quote = buildFallbackQuote(commodity.symbol);
-                source = 'FALLBACK_CACHE';
-            }
-
-            if (quote && quote.regularMarketPrice) {
-                let priceINR = quote.regularMarketPrice * usdInr;
-
-                if (commodity.symbol === 'GC=F') {
-                    priceINR = (quote.regularMarketPrice * usdInr) / 3.11;
-                } else if (commodity.symbol === 'SI=F') {
-                    priceINR = (quote.regularMarketPrice * usdInr) * 32.15;
-                }
-
-                data.push({
-                    symbol: commodity.symbol,
-                    name: commodity.name,
-                    price: quote.regularMarketPrice,
-                    priceINR: Math.round(priceINR),
-                    unit: commodity.unit,
-                    change: quote.regularMarketChange || 0,
-                    changePercent: quote.regularMarketChangePercent || 0,
-                    dayHigh: quote.regularMarketDayHigh,
-                    dayLow: quote.regularMarketDayLow,
-                    fiftyDayAvg: quote.fiftyDayAverage,
-                    source
-                });
-            }
-        }
-
-        res.json(data);
+        res.json({ data, dataStatus: 'PARTIAL_OR_FULL_PROVIDER_DATA' });
     } catch (error) {
-        res.status(500).json({ error: error.message });
+        res.status(503).json({ data: [], dataStatus: 'UNAVAILABLE', error: error.message });
     }
 });
 
