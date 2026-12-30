@@ -246,12 +246,13 @@ function generateValuation(metrics) {
     const ratios = metrics?.ratios || {};
     const required = ['peRatio', 'roe', 'debtToEquity'];
     const present = required.filter(key =>
-        ratios[key] !== null && ratios[key] !== undefined && Number.isFinite(Number(ratios[key]))
+        ratios[key] !== null && ratios[key] !== undefined && ratios[key] !== '' && Number.isFinite(Number(ratios[key]))
     );
     const growth = Number(ratios.profitCAGR10Y ?? ratios.profitCAGR5Y);
-    const hasGrowth = Number.isFinite(growth) &&
-        (ratios.profitCAGR10Y !== null && ratios.profitCAGR10Y !== undefined ||
-         ratios.profitCAGR5Y !== null && ratios.profitCAGR5Y !== undefined);
+    const hasGrowth = Number.isFinite(growth) && (
+        (ratios.profitCAGR10Y !== null && ratios.profitCAGR10Y !== undefined && ratios.profitCAGR10Y !== '') ||
+        (ratios.profitCAGR5Y !== null && ratios.profitCAGR5Y !== undefined && ratios.profitCAGR5Y !== '')
+    );
 
     const analysis = {
         overallRating: 'INSUFFICIENT DATA',
