@@ -20,9 +20,9 @@ interface StrategyResult {
 
 interface MasterAnalysisResponse {
     consensus: {
-        masterScore: number;
+        masterScore: number | null;
         recommendation: string;
-        confidence: string;
+        modelCoverage: string;
         keyInsights: string[];
         riskLevel?: string;
     };
