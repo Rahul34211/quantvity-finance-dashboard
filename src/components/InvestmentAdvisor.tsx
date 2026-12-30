@@ -13,18 +13,18 @@ interface StockAllocation {
     weight: number;
     sector: string;
     signal: 'BUY' | 'STRONG BUY';
-    expectedReturn: number;
-    twoMonthCAGR: number;
-    predictedPrice2M: number;
+    expectedReturn: number | null;
+    twoMonthCAGR: number | null;
+    predictedPrice2M: number | null;
     cagrChangeReason: string;
 }
 
 interface PortfolioSuggestion {
     totalAmount: number;
     allocations: StockAllocation[];
-    expectedReturn: number;
-    avgTwoMonthCAGR: number;
-    twoMonthValue: number;
+    expectedReturn: number | null;
+    avgTwoMonthCAGR: number | null;
+    twoMonthValue: number | null;
     riskLevel: 'CONSERVATIVE' | 'MODERATE' | 'AGGRESSIVE';
     sectorDiversification: { [key: string]: number };
 }
@@ -105,7 +105,7 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
             let remainingBudget = budgetAmount;
             const maxStocks = Math.min(eligibleStocks.length, riskProfile === 'aggressive' ? 6 : riskProfile === 'moderate' ? 8 : 10);
 
-            const sortedCandidates = [...eligibleStocks].sort((a, b) => b.expectedReturn - a.expectedReturn);
+            const sortedCandidates = [...eligibleStocks].sort((a, b) => (b.score || 0) - (a.score || 0));
 
             const perStockBudget = budgetAmount / maxStocks;
             const usedSectors = new Set<string>();
@@ -128,10 +128,10 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                     weight: 0,
                     sector: stock.sector || 'General',
                     signal: stock.signal,
-                    expectedReturn: stock.expectedReturn || 10,
-                    twoMonthCAGR: stock.twoMonthCAGR || (4 + Math.random() * 4),
-                    predictedPrice2M: stock.predictedPrice2M || Math.round(stock.price * 1.05),
-                    cagrChangeReason: stock.cagrChangeReason || 'Momentum-based projection'
+                    expectedReturn: null,
+                    twoMonthCAGR: null,
+                    predictedPrice2M: null,
+                    cagrChangeReason: 'Forward return has not been validated.'
                 });
 
                 remainingBudget -= amount;
@@ -150,12 +150,10 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                 sectorDiversification[a.sector] = (sectorDiversification[a.sector] || 0) + a.weight;
             });
 
-            // Calculate expected return (annual)
-            const expectedReturn = allocations.reduce((sum, a) => sum + (a.weight * a.expectedReturn / 100), 0);
-
-            // Calculate 2-month metrics
-            const avgTwoMonthCAGR = allocations.reduce((sum, a) => sum + (a.weight * a.twoMonthCAGR / 100), 0);
-            const twoMonthValue = Math.round(totalInvested * (1 + avgTwoMonthCAGR / 100));
+            // No forward return is displayed until a strategy passes out-of-sample validation.
+            const expectedReturn = null;
+            const avgTwoMonthCAGR = null;
+            const twoMonthValue = null;
 
             setSuggestion({
                 totalAmount: totalInvested,
@@ -316,14 +314,14 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                                 </div>
                                 <div className="flex items-end gap-3">
                                     <div className="text-3xl font-black text-white tracking-tighter">
-                                        {formatCurrency(suggestion.totalAmount * Math.pow(1 + suggestion.expectedReturn / 100, 5))}
+                                        Forecast unavailable
                                     </div>
                                     <div className="mb-2 text-xs font-bold text-success font-mono bg-success/10 px-1.5 py-0.5 rounded">
-                                        +{(Math.pow(1 + suggestion.expectedReturn / 100, 5) * 100 - 100).toFixed(0)}% ROI
+                                        Not validated
                                     </div>
                                 </div>
                                 <div className="text-[9px] text-slate-500 font-bold max-w-xs leading-tight">
-                                    Calculated using {suggestion.riskLevel.toLowerCase()} constraints and Alpha signals.
+                                    Allocation uses the selected risk filter and model score; no return is promised.
                                 </div>
                             </div>
                         </div>
@@ -342,19 +340,18 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                                     <div>
                                         <div className="text-[9px] text-slate-500 mb-1">Expected CAGR (2M)</div>
                                         <div className="text-2xl font-black text-cyan-400">
-                                            +{suggestion.avgTwoMonthCAGR.toFixed(1)}%
+                                            Not validated
                                         </div>
                                     </div>
                                     <div>
                                         <div className="text-[9px] text-slate-500 mb-1">Portfolio Value (2M)</div>
                                         <div className="text-2xl font-black text-white">
-                                            {formatCurrency(suggestion.twoMonthValue)}
+                                            Not available
                                         </div>
                                     </div>
                                 </div>
                                 <div className="text-[9px] text-slate-500 font-bold max-w-xs leading-tight mt-2 flex items-center gap-1">
-                                    <ArrowUpRight className="w-3 h-3 text-cyan-500" />
-                                    Gain: {formatCurrency(suggestion.twoMonthValue - suggestion.totalAmount)} in 60 days
+                                    Forward return estimates are hidden until validated on unseen market data.
                                 </div>
                             </div>
                         </div>
@@ -366,7 +363,7 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                             </div>
                             <div className="bg-slate-900/60 rounded-xl border border-slate-700/30 p-2.5 hover:border-emerald-500/30 transition-colors">
                                 <div className="text-[8px] text-slate-500 uppercase tracking-widest font-black mb-1">Est. CAGR</div>
-                                <div className="font-mono font-bold text-sm text-emerald-400">+{suggestion.expectedReturn.toFixed(1)}%</div>
+                                <div className="font-mono font-bold text-sm text-emerald-400">Not validated</div>
                             </div>
                             <div className="bg-slate-900/60 rounded-xl border border-slate-700/30 p-2.5 hover:border-amber-500/30 transition-colors">
                                 <div className="text-[8px] text-slate-500 uppercase tracking-widest font-black mb-1">Volatility</div>
@@ -426,9 +423,9 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
 
                                         <div className="text-right">
                                             <div className="text-xs font-black text-white">{formatCurrency(alloc.amount)}</div>
-                                            <div className="text-[10px] font-bold text-success">+{alloc.expectedReturn}% <span className="text-slate-500">(Annual)</span></div>
+                                            <div className="text-[10px] font-bold text-success">Return forecast not validated</div>
                                             <div className="text-[9px] font-bold text-cyan-400">
-                                                +{alloc.twoMonthCAGR.toFixed(1)}% <span className="text-slate-500">(2M)</span> → ₹{alloc.predictedPrice2M.toLocaleString('en-IN')}
+                                                No validated 2-month price target
                                             </div>
                                         </div>
                                     </div>
