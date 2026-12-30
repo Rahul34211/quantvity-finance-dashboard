@@ -15,15 +15,20 @@ interface SectorPoint {
 export function SectorRotationMap() {
     const [data, setData] = useState<SectorPoint[]>([]);
     const [loading, setLoading] = useState(true);
+    const [warning, setWarning] = useState('Verified sector-index and benchmark history are not connected.');
 
     useEffect(() => {
         async function fetchData() {
             setLoading(true);
             try {
-                const res = await getSectorRotation();
-                setData(res);
+                const res: any = await getSectorRotation();
+                const rows = Array.isArray(res) ? res : (Array.isArray(res?.data) ? res.data : []);
+                setData(rows);
+                if (!rows.length) setWarning(res?.warning || 'Verified relative-strength data is unavailable.');
             } catch (error) {
                 console.error("Failed to fetch sector rotation", error);
+                setData([]);
+                setWarning('Sector rotation is unavailable because verified sector and benchmark history could not be loaded.');
             } finally {
                 setLoading(false);
             }
@@ -32,6 +37,16 @@ export function SectorRotationMap() {
     }, []);
 
     if (loading) return <div className="h-96 flex items-center justify-center text-slate-500 animate-pulse text-xs">Mapping Sector Capital Flows...</div>;
+
+    if (data.length === 0) {
+        return (
+            <div className="bg-slate-900/60 border border-amber-500/30 rounded-xl p-6">
+                <h3 className="text-sm font-bold text-slate-200">Sector Rotation (RRG)</h3>
+                <p className="mt-2 text-xs text-amber-300">{warning}</p>
+                <p className="mt-1 text-[10px] text-slate-500">The previous sector positions were generated from a fixed seed, not market prices; they are no longer displayed.</p>
+            </div>
+        );
+    }
 
     const renderCustomTooltip = ({ active, payload }: any) => {
         if (active && payload && payload.length) {
