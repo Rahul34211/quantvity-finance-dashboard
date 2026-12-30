@@ -1,5 +1,7 @@
 const express = require('express');
 const cors = require('cors');
+const fs = require('fs');
+const path = require('path');
 const YahooFinance = require('yahoo-finance2').default;
 const screenerService = require('./screenerService');
 const { fetchFundamentals, generateValuation } = screenerService;
@@ -249,14 +251,32 @@ function buildFallbackQuote(symbol) {
 }
 
 const app = express();
-const PORT = 3001;
+const PORT = Number(process.env.PORT || 3001);
+const DIST_PATH = path.resolve(__dirname, '..', 'dist');
+const INDEX_HTML = path.join(DIST_PATH, 'index.html');
 
-// Enable CORS for frontend (Vite dev server)
+// In development, permit the local Vite frontend. In production, permit only
+// explicitly configured origins. Same-origin deployments do not need CORS.
+const allowedOrigins = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
+
 app.use(cors({
-    origin: true,
-    credentials: true
+    origin: (origin, callback) => {
+        if (process.env.NODE_ENV !== 'production' || !origin || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+        return callback(new Error('Origin is not allowed by CORS'));
+    },
+    credentials: false
 }));
-app.use(express.json());
+app.use(express.json({ limit: '1mb' }));
+
+// Serve the compiled React app when a production web build exists.
+if (fs.existsSync(INDEX_HTML)) {
+    app.use(express.static(DIST_PATH, { index: false }));
+}
 
 // Price Cache with Stale-While-Revalidate & Request Coalescing
 const priceCache = {
@@ -2700,11 +2720,18 @@ app.get('/api/pre-market', async (req, res) => {
     }
 });
 
+// SPA fallback for browser routes. Unknown API routes remain API 404s.
+app.use((req, res, next) => {
+    if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+    if (fs.existsSync(INDEX_HTML)) return res.sendFile(INDEX_HTML);
+    return next();
+});
+
 // =====================================================
 // START SERVER
 // =====================================================
 
-app.listen(PORT, async () => {
+app.listen(PORT, '0.0.0.0', async () => {
     console.log(`\n🚀 Antigravity Finance API v2.0`);
     console.log(`📡 Server running on http://localhost:${PORT}`);
 
