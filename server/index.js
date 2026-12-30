@@ -888,7 +888,7 @@ app.get('/api/macro/calendar', async (req, res) => {
 
 app.get('/api/options/:symbol', async (req, res) => {
     try {
-        const chain = await getOptionChain(req.params.symbol);
+        const chain = await getOptionChain(req.params.symbol, req.query.expiry);
         res.json(chain);
     } catch (e) {
         res.status(500).json({ error: e.message });
