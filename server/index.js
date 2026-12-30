@@ -443,19 +443,25 @@ app.get('/api/screener', async (req, res) => {
                 if (!s.sector || !searchSectors.includes(s.sector.toLowerCase())) return false;
             }
 
-            // Numeric Filters - Safe Parsing and Comparison
-            if (minPe !== undefined && s.pe < parseFloat(minPe)) return false;
-            if (maxPe !== undefined && s.pe > parseFloat(maxPe)) return false;
-            if (minRoe !== undefined && s.roe < parseFloat(minRoe)) return false;
-            if (maxRoe !== undefined && s.roe > parseFloat(maxRoe)) return false;
-            if (minMarketCap !== undefined && s.marketCap < parseFloat(minMarketCap)) return false;
-            if (maxMarketCap !== undefined && s.marketCap > parseFloat(maxMarketCap)) return false;
-            if (minPrice !== undefined && s.price < parseFloat(minPrice)) return false;
-            if (maxPrice !== undefined && s.price > parseFloat(maxPrice)) return false;
+            // A filter must never treat a missing field as zero or as a pass.
+            const withinRange = (value, min, max) => {
+                if (min !== undefined || max !== undefined) {
+                    if (value === null || value === undefined || !Number.isFinite(Number(value))) return false;
+                }
+                const numeric = Number(value);
+                if (min !== undefined && numeric < Number(min)) return false;
+                if (max !== undefined && numeric > Number(max)) return false;
+                return true;
+            };
+            if (!withinRange(s.pe, minPe, maxPe)) return false;
+            if (!withinRange(s.roe, minRoe, maxRoe)) return false;
+            if (!withinRange(s.marketCap, minMarketCap, maxMarketCap)) return false;
+            if (!withinRange(s.price, minPrice, maxPrice)) return false;
 
             // New Filters
             if (sentiment && sentiment !== 'all') {
-                const sVal = parseFloat(s.sentimentScore || 0.5);
+                if (s.sentimentScore === null || s.sentimentScore === undefined || !Number.isFinite(Number(s.sentimentScore))) return false;
+                const sVal = Number(s.sentimentScore);
                 if (sentiment === 'bullish' && sVal < 0.6) return false;
                 if (sentiment === 'bearish' && sVal > 0.4) return false;
             }
@@ -530,6 +536,8 @@ app.get('/api/screener', async (req, res) => {
 
         res.json({
             results,
+            dataStatus: 'PARTIAL_PROVIDER_DATA',
+            warning: 'Prices and some valuation fields are best-effort Yahoo data; unavailable values remain blank. Broker consensus and sentiment feeds are not connected.',
             total,
             page: parseInt(page),
             totalPages,
