@@ -91,7 +91,9 @@ const generateCalendarForDate = (date) => {
             previous: values.previous,
             // We'll let the frontend determine isUpcoming based on local time comparison
             // or we send a flag here
-            isUpcoming: true
+            isUpcoming: true,
+            simulated: true,
+            dataSource: 'GENERATED_TEMPLATE'
         });
     });
 
