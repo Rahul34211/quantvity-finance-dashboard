@@ -1248,28 +1248,36 @@ app.get('/api/predictions', async (req, res) => {
             let netChangeForecast = null;
 
             try {
-                // Fetch brief history for analysis
-                const history = await yahooFinance.chart(mappedSym, { period1: new Date(Date.now() - 150 * 24 * 60 * 60 * 1000), interval: '1d' });
-                if (history && history.quotes && history.quotes.length >= 210) {
-                    const q = history.quotes.filter(x => x.close);
-                    const engine = new QuantEngine(
-                        q.map(x => x.close),
-                        q.map(x => x.high),
-                        q.map(x => x.low),
-                        q.map(x => x.volume)
-                    );
-                    const analysis = engine.runAnalysis();
+                // Fetch enough calendar history for a 200-day moving average.
+                const history = await yahooFinance.chart(mappedSym, { period1: new Date(Date.now() - 450 * 24 * 60 * 60 * 1000), interval: '1d' });
+                const q = (history?.quotes || [])
+                    .filter(x => x && Number.isFinite(x.close) && x.close > 0 &&
+                        Number.isFinite(x.high) && Number.isFinite(x.low) && Number.isFinite(x.volume))
+                    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-                    signal = analysis.overallSignal.replace('_', ' '); // STRONG_BUY -> STRONG BUY
-                    confidence = analysis.score;
-                    reason = analysis.summary;
-
-                    // This endpoint currently computes indicator-based direction only.
-                    // It does not have a validated forward-return model or price target.
-                    const bestStrat = analysis.strategies.slice().sort((a, b) => b.confidence - a.confidence)[0];
-                    if (bestStrat) reason = bestStrat.reason;
-                    reason += ' Forward target unavailable: no out-of-sample forecast model is deployed.';
+                if (q.length < 210) {
+                    return {
+                        symbol: stock.symbol, name: stock.name, sector: stock.sector,
+                        price: quote.regularMarketPrice, change: quote.regularMarketChangePercent || 0,
+                        expectedPrice: null, expectedChangePercent: null,
+                        signal: 'INSUFFICIENT DATA', confidence: null,
+                        reason: `Only ${q.length} valid daily bars are available; at least 210 are required for the 200-day trend model.`
+                    };
                 }
+
+                const engine = new QuantEngine(
+                    q.map(x => x.close),
+                    q.map(x => x.high),
+                    q.map(x => x.low),
+                    q.map(x => x.volume)
+                );
+                const analysis = engine.runAnalysis();
+                signal = analysis.overallSignal.replace('_', ' ');
+                confidence = analysis.score;
+                reason = analysis.summary;
+                const bestStrat = analysis.strategies.slice().sort((a, b) => b.confidence - a.confidence)[0];
+                if (bestStrat) reason = bestStrat.reason;
+                reason += ' Forward target unavailable: no out-of-sample forecast model is deployed.';
             } catch (err) {
                 // Fallback to simple logic if history fetch fails
             }
