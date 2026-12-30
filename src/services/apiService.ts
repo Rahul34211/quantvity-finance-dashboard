@@ -342,3 +342,32 @@ export async function getEarningsCalendar(days: number = 30) {
 export async function healthCheck() {
     return fetchAPI('/health');
 }
+
+
+export async function getIntegrationStatus() {
+    const response = await fetch(`${API_BASE}/integrations/status`, { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.warning || data?.error || `Integration status HTTP ${response.status}`);
+    return data;
+}
+
+export async function getNseResearchTools() {
+    const response = await fetch(`${API_BASE}/research/nse/tools`, { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.error || `NSE MCP HTTP ${response.status}`);
+    return data;
+}
+
+export async function getNseResearchQuote(symbol: string) {
+    const response = await fetch(`${API_BASE}/research/nse/quote/${encodeURIComponent(symbol)}`, { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.error || `NSE quote HTTP ${response.status}`);
+    return data;
+}
+
+export async function getNseResearchHistory(symbol: string, months = 3) {
+    const response = await fetch(`${API_BASE}/research/nse/history/${encodeURIComponent(symbol)}?months=${months}`, { cache: 'no-store' });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data?.error || `NSE history HTTP ${response.status}`);
+    return data;
+}
