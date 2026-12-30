@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { Calculator, Target, PieChart, TrendingUp, RefreshCw, Activity, Calendar, ArrowUpRight } from 'lucide-react';
+import { Calculator, Target, PieChart, TrendingUp, RefreshCw, Activity, Calendar } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useMarketData } from '../context/MarketDataContext';
 import { getAdvisorUniverse } from '../services/apiService';
