@@ -8,7 +8,6 @@ const screenerService = require('./screenerService');
 const { fetchFundamentals, generateValuation } = screenerService;
 const { getFIIDIIData, getBulkDeals, getInsiderTrades, getHedgeFundHoldings, generateSmartMoneySignals } = require('./smartMoneyService');
 const { getMarketNews, getNewsForSymbol, getAggregateSentiment } = require('./newsService');
-const { getActiveIPOs } = require('./ipoService');
 const { TOP_STOCKS, getAllSectors, getStocksBySector, searchStocks, getTopMovers, get52WeekHighLow, getPagedUniverse, initializeUniverse } = require('./stockUniverseService');
 const { buffettAnalysis, jhunjhunwalaAnalysis, quantAnalysis, masterAnalysis, getTopPicks } = require('./legendaryStrategies');
 const { runBacktest } = require('./backtestService');
@@ -1750,19 +1749,16 @@ app.get('/api/currency', async (req, res) => {
 
 // ============ IPO WATCH ============
 const handleIpoRequest = (req, res) => {
-    try {
-        const ipos = getActiveIPOs();
-        res.json(ipos);
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
+    res.status(503).json({
+        ipos: [],
+        dataStatus: 'UNAVAILABLE',
+        warning: 'No current official IPO, subscription or GMP data provider is connected. The prior records and GMP/subscription values were simulated and are not shown.'
+    });
 };
 app.get('/api/ipo', handleIpoRequest);
 app.get('/api/ipo/active', handleIpoRequest);
 
 // ============ EARNINGS CALENDAR ============
-// =====================================================
-
 app.get('/api/earnings-calendar', (req, res) => {
     res.status(503).json({
         upcoming: [],
