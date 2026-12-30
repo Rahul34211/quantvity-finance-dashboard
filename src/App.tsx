@@ -47,6 +47,7 @@ const DealsPanel = lazy(() => import('./components/DealsPanel').then(m => ({ def
 const IPODashboard = lazy(() => import('./components/IPODashboard').then(m => ({ default: m.IPODashboard })));
 const FundManagerPanel = lazy(() => import('./components/FundManagerPanel').then(m => ({ default: m.FundManagerPanel })));
 const RiskScanner = lazy(() => import('./components/RiskScanner').then(m => ({ default: m.RiskScanner })));
+const DataSourcesPanel = lazy(() => import('./components/DataSourcesPanel').then(m => ({ default: m.DataSourcesPanel })));
 
 
 function ViewSwitcher({ activeTab, setActiveTab }: { activeTab: string; setActiveTab: (tab: string) => void }) {
