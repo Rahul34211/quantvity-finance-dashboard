@@ -163,7 +163,9 @@ async function getRealNews() {
                 sentiment,
                 category,
                 summary: item.description,
-                imageUrl: item.imageUrl
+                imageUrl: item.imageUrl,
+                simulated: false,
+                dataSource: 'RSS_FEED'
             };
         });
 
@@ -196,7 +198,9 @@ function getMarketNewsMock() {
             url: 'https://economictimes.com',
             symbols: ['NIFTY50', 'SENSEX'],
             sentiment: calculateSentiment('Sensex surges 500 points as FIIs return to buying'),
-            category: 'MARKET'
+            category: 'MARKET',
+            simulated: true,
+            dataSource: 'STATIC_FALLBACK'
         },
         // ... include simpler subset of mocks for fallback
         {
@@ -207,7 +211,9 @@ function getMarketNewsMock() {
             url: 'https://moneycontrol.com',
             symbols: ['RELIANCE'],
             sentiment: calculateSentiment('Reliance Industries announces major green energy investment'),
-            category: 'CORPORATE'
+            category: 'CORPORATE',
+            simulated: true,
+            dataSource: 'STATIC_FALLBACK'
         }
     ];
 }
@@ -227,15 +233,26 @@ module.exports = {
     },
     getAggregateSentiment: async (symbol) => {
         const news = await module.exports.getNewsForSymbol(symbol);
-        if (news.length === 0) return { symbol, sentiment: 'NEUTRAL', score: 0, newsCount: 0, message: 'No recent news' };
+        const verifiedNews = news.filter(item => !item.simulated && item.dataSource === 'RSS_FEED');
+        if (verifiedNews.length === 0) {
+            return {
+                symbol,
+                sentiment: 'UNKNOWN',
+                score: null,
+                newsCount: 0,
+                dataStatus: 'INSUFFICIENT_VERIFIED_NEWS',
+                message: 'No verified recent news available for sentiment analysis.'
+            };
+        }
 
-        const avgScore = news.reduce((sum, n) => sum + n.sentiment.score, 0) / news.length;
+        const avgScore = verifiedNews.reduce((sum, n) => sum + n.sentiment.score, 0) / verifiedNews.length;
         return {
             symbol,
             sentiment: avgScore > 0.2 ? 'POSITIVE' : avgScore < -0.2 ? 'NEGATIVE' : 'NEUTRAL',
             score: avgScore,
-            newsCount: news.length,
-            topNews: news.slice(0, 3),
+            newsCount: verifiedNews.length,
+            topNews: verifiedNews.slice(0, 3),
+            dataStatus: 'RSS_FEED',
             message: avgScore > 0.2 ? 'Positive news sentiment' : avgScore < -0.2 ? 'Negative news sentiment' : 'Mixed news sentiment'
         };
     },
