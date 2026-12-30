@@ -217,7 +217,10 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
                 </div>
             </div>
 
-            {/* AI Price Forecast Section */}
+            {/* Experimental model section. Not used in screening verdicts. */}
+            <div className="mb-2 text-[10px] text-amber-300">
+                Experimental ML and earnings panels are informational only. The LSTM has no out-of-sample validation and is not used to generate a recommendation.
+            </div>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 <MLPricePredictor symbol={symbol} />
                 <EarningsSurpriseChart symbol={symbol} />
