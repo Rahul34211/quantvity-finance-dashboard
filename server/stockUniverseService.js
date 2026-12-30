@@ -371,61 +371,31 @@ async function initializeUniverse(forceRefresh = false) {
         }
     }
 
-    // 3. Enrich with Mock Data for Demo (Deterministic)
+    // 3. Enrich reference metadata only. Never fabricate tradable prices,
+    // valuation ratios, sentiment, recommendations, or forward targets.
     if (cachedStocks) {
         cachedStocks.forEach(s => {
-            // Seed based on symbol for consistency
-            const seed = s.symbol.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-            const rand = (offset = 0) => {
-                const x = Math.sin(seed + offset) * 10000;
-                return x - Math.floor(x);
-            };
-
-            // Double check classification
             if (!s.sector || s.sector === 'NSE Equity' || s.sector === 'BSE Equity' || s.sector === 'Unknown') {
                 s.sector = classifySector(s.symbol, s.name);
-            }
-            // Fallback sector if still unknown
-            if (s.sector === 'Other Industrials' && rand(1) > 0.5) {
-                const sectors = ['Information Technology', 'Banking', 'Finance', 'Capital Goods', 'Textiles', 'Consumer Durables'];
-                s.sector = sectors[Math.floor(rand(2) * sectors.length)];
-            }
-
-            // Mock Data if missing
-            if (!s.marketCap || s.marketCap === 0) {
-                // Skew towards small/mid cap
-                const tier = rand(3);
-                if (tier > 0.95) s.marketCap = 50000 + rand(4) * 200000; // Large Cap
-                else if (tier > 0.7) s.marketCap = 10000 + rand(4) * 40000; // Mid Cap
-                else s.marketCap = 100 + rand(4) * 10000; // Small Cap
-            }
-
-            if (!s.pe) s.pe = 5 + rand(5) * 80;
-            if (!s.roe) s.roe = -10 + rand(6) * 40;
-            if (!s.price) s.price = 10 + rand(7) * 5000;
-            if (!s.changePercent) s.changePercent = -5 + rand(8) * 10;
-
-            // Mock Data for New Screener Features
-            if (!s.sentimentScore) s.sentimentScore = rand(9); // 0 to 1
-            if (!s.analystRating) {
-                const r = rand(10);
-                s.analystRating = r > 0.8 ? 'STRONG BUY' : r > 0.6 ? 'BUY' : r > 0.4 ? 'HOLD' : r > 0.2 ? 'SELL' : 'STRONG SELL';
+                s.sectorSource = 'NAME_SYMBOL_CLASSIFICATION';
             }
             if (!s.logoUrl) {
-                // Placeholder logo service or initials
-                s.logoUrl = `https://ui-avatars.com/api/?name=${s.symbol}&background=random&color=fff&size=64`;
+                s.logoUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(s.symbol)}&background=random&color=fff&size=64`;
             }
-            if (s.isWatchlisted === undefined) s.isWatchlisted = rand(11) > 0.8;
 
-            // Prediction Data for 2-Week Forecast
-            if (!s.prediction) {
-                const trend = rand(12) > 0.5 ? 1 : -1;
-                const change = rand(13) * 15 * trend; // -15% to +15%
-                s.prediction = {
-                    target: parseFloat((s.price * (1 + change / 100)).toFixed(2)),
-                    percent: parseFloat(change.toFixed(1))
-                };
-            }
+            // The NSE/BSE listing feeds provide identifiers and names, not live
+            // quotes or financial ratios. Seed-stock market caps are reference
+            // metadata, not current exchange values.
+            s.marketCap = null;
+            s.pe = null;
+            s.roe = null;
+            s.price = null;
+            s.changePercent = null;
+            s.sentimentScore = null;
+            s.analystRating = null;
+            s.prediction = null;
+            s.isWatchlisted = false;
+            s.dataStatus = 'REFERENCE_METADATA_ONLY';
         });
 
         // Re-save enriched data to cache
@@ -527,11 +497,9 @@ async function getTopMovers(yahooFinance, type = 'gainers', limit = 10) {
 
         return movers.slice(0, limit);
     } catch (e) {
-        console.warn('Failed to fetch top movers live, using universe cache:', e.message);
-        return universe
-            .slice(0, 100)
-            .sort((a, b) => type === 'gainers' ? (b.changePercent || 0) - (a.changePercent || 0) : (a.changePercent || 0) - (b.changePercent || 0))
-            .slice(0, limit);
+        console.warn('Failed to fetch top movers live:', e.message);
+        // Static seed metadata cannot stand in for current gainers/losers.
+        return [];
     }
 }
 
