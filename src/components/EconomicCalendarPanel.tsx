@@ -20,6 +20,7 @@ interface EconomicEvent {
     forecast?: string;
     previous?: string;
     isUpcoming: boolean;
+    simulated?: boolean;
 }
 
 interface EconomicIndicator {
@@ -322,6 +323,7 @@ const IndicatorCard = memo(function IndicatorCard({ indicator }: { indicator: Ec
 
 export function EconomicCalendarPanel() {
     const [events, setEvents] = useState<EconomicEvent[]>([]);
+    const [dataStatus, setDataStatus] = useState<'SIMULATED' | 'UNAVAILABLE'>('SIMULATED');
     const [filter, setFilter] = useState<'all' | 'high' | 'today'>('all');
     const [loading, setLoading] = useState(true);
 
@@ -333,9 +335,11 @@ export function EconomicCalendarPanel() {
                 if (!response.ok) throw new Error('Network response was not ok');
                 const data = await response.json();
                 setEvents(data);
+                setDataStatus(Array.isArray(data) && data.every((event: EconomicEvent) => event.simulated) ? 'SIMULATED' : 'UNAVAILABLE');
             } catch (error) {
                 console.error("Failed to load economic events:", error);
-                setEvents(generateMockEvents()); // Fallback to mock on error
+                setEvents(generateMockEvents().map(event => ({ ...event, simulated: true })));
+                setDataStatus('SIMULATED');
             } finally {
                 setLoading(false);
             }
@@ -382,6 +386,9 @@ export function EconomicCalendarPanel() {
                         </div>
                         <div>
                             <h2 className="text-lg font-bold text-white">Economic Calendar</h2>
+                            <span className="ml-2 text-[9px] font-bold text-amber-300 border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 rounded">
+                                {dataStatus === 'SIMULATED' ? 'DEMO DATA' : 'UNVERIFIED SOURCE'}
+                            </span>
                             <p className="text-xs text-slate-500">Global macro events & indicators</p>
                         </div>
                     </div>
@@ -391,7 +398,8 @@ export function EconomicCalendarPanel() {
                             onClick={() => {
                                 setLoading(true);
                                 setTimeout(() => {
-                                    setEvents(generateMockEvents());
+                                    setEvents(generateMockEvents().map(event => ({ ...event, simulated: true })));
+                                    setDataStatus('SIMULATED');
                                     setLoading(false);
                                 }, 500);
                             }}
