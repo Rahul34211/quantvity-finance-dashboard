@@ -153,7 +153,7 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
                     <div className="flex items-center gap-6">
                         <div className="text-right">
                             <div className="text-sm text-muted uppercase tracking-wider mb-1">Target Price</div>
-                            <div className="text-2xl font-mono font-bold text-primary">₹{report.targetPrice}</div>
+                            <div className="text-2xl font-mono font-bold text-slate-400">Not calculated</div>
                         </div>
 
                         <div className={`flex flex-col items-center justify-center w-24 h-24 rounded-2xl border-2 ${scoreBg.replace('bg-', 'border-')} ${scoreBg} backdrop-blur-md`}>
@@ -300,56 +300,6 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
     );
 }
 
-function ValuationGauge({ currentPrice, intrinsicValue }: { currentPrice: string | number, intrinsicValue: string | number }) {
-    const parseValue = (val: string | number) => {
-        if (typeof val === 'number') return val;
-        // Remove currency symbols and commas, then parse
-        return parseFloat(val.toString().replace(/[^0-9.-]+/g, ''));
-    };
-
-    const cp = parseValue(currentPrice);
-    const iv = parseValue(intrinsicValue);
-
-    // Bounds: 30% below current to 50% above current
-    const min = cp * 0.7;
-    const max = cp * 1.5;
-
-    const percent = Math.min(100, Math.max(0, ((cp - min) / (max - min)) * 100));
-    const ivPercent = Math.min(100, Math.max(0, ((iv - min) / (max - min)) * 100));
-
-    const isUndervalued = iv > cp;
-
-    return (
-        <div className="relative pt-2">
-            <div className="h-2.5 w-full bg-slate-800 rounded-full relative overflow-hidden ring-1 ring-white/10 shadow-inner">
-                {/* Gradient background */}
-                <div className="absolute inset-0 bg-gradient-to-r from-danger/30 via-yellow-500/20 to-success/30" />
-
-                {/* Intrinsic Value Marker (Dashed line) */}
-                <div
-                    className="absolute top-0 bottom-0 w-1 bg-primary/40 z-0 border-r-2 border-dashed border-primary transition-all duration-1000 ease-out"
-                    style={{ left: `${ivPercent}%` }}
-                />
-
-                {/* Current Price Marker (Solid glow) */}
-                <div
-                    className="absolute top-0 bottom-0 w-1.5 bg-white shadow-[0_0_12px_rgba(255,255,255,0.8)] z-10 transition-all duration-1000 ease-out"
-                    style={{ left: `${percent}%` }}
-                />
-            </div>
-
-            <div className="flex justify-between mt-2 font-mono text-[7px] md:text-[8px] text-slate-500 uppercase font-black tracking-tighter">
-                <span className={clsx(!isUndervalued && "text-danger/60")}>Overvalued Zone</span>
-                <span className="text-primary-light flex items-center gap-1">
-                    Value GAP: <span className={clsx(isUndervalued ? "text-success" : "text-danger")}>
-                        {isUndervalued ? "+" : ""}{((iv - cp) / cp * 100).toFixed(1)}%
-                    </span>
-                </span>
-                <span className={clsx(isUndervalued && "text-success/60")}>Intrinsic Target</span>
-            </div>
-        </div>
-    );
-}
 
 function SWOTCard({ type, items, color, bg }: any) {
     return (
@@ -369,7 +319,7 @@ function SWOTCard({ type, items, color, bg }: any) {
 
 function CategoryCard({ title, score, weight, icon: Icon }: any) {
     const s = parseFloat(score);
-    const color = s >= 8 ? 'text-success' : s >= 5 ? 'text-yellow-400' : 'text-danger';
+    const color = !Number.isFinite(s) ? 'text-slate-400' : s >= 8 ? 'text-success' : s >= 5 ? 'text-yellow-400' : 'text-danger';
 
     return (
         <div className="glass-card p-4 flex flex-col items-center text-center border border-white/5 hover:border-primary/30 transition-all group">
