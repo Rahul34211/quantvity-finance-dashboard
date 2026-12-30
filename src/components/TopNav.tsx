@@ -3,7 +3,7 @@ import {
     LayoutDashboard, Search, LineChart, Briefcase,
     Filter, Wrench, Bitcoin, Lightbulb, Brain,
     ChevronDown, User, Bell, Rocket, Zap, Target, FileSpreadsheet,
-    Plus, HardDrive, Trash2, Sparkles, ShieldCheck, BookOpen, TrendingUp, Binary, Eye
+    Plus, HardDrive, Trash2, Sparkles, ShieldCheck, BookOpen, TrendingUp, Binary, Eye, Database
 } from 'lucide-react';
 
 import { clsx } from 'clsx';
@@ -58,6 +58,7 @@ const NAV_GROUPS = [
         label: 'Tools',
         items: [
             { id: 'tools', label: 'Tools', icon: Wrench },
+            { id: 'data-sources', label: 'Data Sources', icon: Database },
             { id: 'risk', label: 'Risk Scanner', icon: Target }, // New
         ]
     }
