@@ -15,7 +15,7 @@ interface PredictionRow {
     expectedPrice: number | null;
     expectedChangePercent: number | null;
     signal: 'BUY' | 'SELL' | 'HOLD' | 'NEUTRAL' | 'STRONG BUY' | 'STRONG SELL' | 'INSUFFICIENT DATA';
-    confidence: number | null;
+    modelScore: number | null;
     reason: string;
 }
 
@@ -166,7 +166,7 @@ export default function MasterPredictionsTable() {
                                 </td>
                                 <td className="p-3 text-center">
                                     <div className="text-xs font-mono text-slate-300">
-                                        {row.confidence === null ? 'N/A' : `${row.confidence}/100`}
+                                        {row.modelScore === null ? 'N/A' : `${row.modelScore}/100`}
                                     </div>
                                 </td>
                                 <td className="p-3">
