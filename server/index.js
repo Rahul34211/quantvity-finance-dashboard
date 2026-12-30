@@ -2388,60 +2388,124 @@ app.get('/api/sectors', async (req, res) => {
 app.get('/api/strategy/:type/:symbol', async (req, res) => {
     try {
         const { type, symbol } = req.params;
+        const strategyType = type.toLowerCase();
+        const mappedSymbol = mapSymbol(symbol);
+        const cachedEntry = priceCache.get(mappedSymbol);
+        const [fetchedQuote, fundamentals, history] = await Promise.all([
+            cachedEntry?.quote
+                ? Promise.resolve(cachedEntry.quote)
+                : yahooFinance.quote(mappedSymbol).catch(() => null),
+            strategyType === 'quant'
+                ? Promise.resolve({ ratios: {} })
+                : fetchFundamentals(symbol).catch(() => ({ ratios: {} })),
+            ['quant', 'master'].includes(strategyType) || !['buffett', 'jhunjhunwala', 'rj', 'peterlynch', 'blackrock'].includes(strategyType)
+                ? yahooFinance.chart(mappedSymbol, {
+                    period1: new Date(Date.now() - 500 * 24 * 60 * 60 * 1000),
+                    interval: '1d'
+                }).catch(() => null)
+                : Promise.resolve(null)
+        ]);
 
-        // Fetch fundamentals
-        const fundamentals = await fetchFundamentals(symbol).catch(() => ({}));
-
-        // Fetch quote with caching
-        let quote = priceCache.get(symbol);
-        if (!quote) {
-            try {
-                quote = await yahooFinance.quote(mapSymbol(symbol));
-                priceCache.set(symbol, quote);
-            } catch (e) {
-                quote = null;
-            }
+        const quote = fetchedQuote;
+        if (!quote || !Number.isFinite(quote.regularMarketPrice) || quote.regularMarketPrice <= 0) {
+            return res.status(404).json({ error: 'Verified market quote is unavailable for this symbol.' });
         }
+        if (!cachedEntry?.quote) priceCache.set(mappedSymbol, quote);
 
-        // Get stock from universe
-        const stock = TOP_STOCKS.find(s => s.symbol === symbol) || {
+        const stock = {
             symbol,
-            name: quote?.shortName || symbol,
-            sector: 'Unknown',
-            price: quote?.regularMarketPrice || 0
+            name: quote.shortName || symbol,
+            sector: quote.sector || 'Unknown',
+            price: quote.regularMarketPrice,
+            marketCap: quote.marketCap
         };
 
+        const bars = (history?.quotes || [])
+            .filter(q => q && Number.isFinite(q.close) && q.close > 0)
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        let technicals = null;
+        if (bars.length >= 210) {
+            const closes = bars.map(q => q.close);
+            const rsiSeries = RSI.calculate({ values: closes, period: 14 });
+            const ema200Series = EMA.calculate({ values: closes, period: 200 });
+            const rsi = rsiSeries[rsiSeries.length - 1];
+            const ema200 = ema200Series[ema200Series.length - 1];
+            if (Number.isFinite(rsi) && Number.isFinite(ema200)) technicals = { rsi, ema200 };
+        }
+
+        const ratios = fundamentals?.ratios || {};
+        const hasMetric = key => ratios[key] !== null && ratios[key] !== undefined && Number.isFinite(Number(ratios[key]));
+        const hasBuffettInputs = hasMetric('roe') && hasMetric('debtToEquity') && hasMetric('peRatio') && Number(ratios.peRatio) > 0;
+        const hasGrowthInputs =
+            (hasMetric('profitCAGR5Y') || hasMetric('profitCAGR10Y')) &&
+            hasMetric('peRatio') && Number(ratios.peRatio) > 0 && hasMetric('opm');
+        const hasFactorInputs =
+            Number.isFinite(quote.marketCap) && quote.marketCap > 0 &&
+            Number.isFinite(quote.fiftyTwoWeekHigh) && quote.fiftyTwoWeekHigh > 0 &&
+            Number.isFinite(quote.beta);
+
+        const unavailable = (label, reason) => ({
+            strategy: label,
+            score: null,
+            recommendation: 'UNAVAILABLE',
+            reasons: [reason],
+            available: false
+        });
+
         let analysis;
-        switch (type.toLowerCase()) {
+        switch (strategyType) {
             case 'buffett':
-                analysis = buffettAnalysis(stock, fundamentals);
+                analysis = hasBuffettInputs
+                    ? buffettAnalysis(stock, fundamentals)
+                    : unavailable('WARREN BUFFETT', 'ROE, debt/equity and a positive P/E are required.');
                 break;
             case 'jhunjhunwala':
             case 'rj':
-                analysis = jhunjhunwalaAnalysis(stock, fundamentals);
+                analysis = hasGrowthInputs
+                    ? jhunjhunwalaAnalysis(stock, fundamentals)
+                    : unavailable('RAKESH JHUNJHUNWALA', 'Profit CAGR, P/E and operating margin are required.');
+                break;
+            case 'peterlynch':
+                analysis = hasGrowthInputs
+                    ? peterLynchAnalysis(stock, fundamentals)
+                    : unavailable('PETER LYNCH', 'Profit CAGR and P/E data are required.');
+                break;
+            case 'blackrock':
+                analysis = hasFactorInputs
+                    ? blackrockAnalysis(stock, fundamentals, quote)
+                    : unavailable('INSTITUTIONAL FACTOR PROXY', 'Market cap, 52-week high and beta are required.');
                 break;
             case 'quant':
-                analysis = quantAnalysis(stock, null, quote);
+                analysis = technicals
+                    ? quantAnalysis(stock, technicals, quote)
+                    : unavailable('QUANTITATIVE', 'At least 210 valid historical daily closes are required to calculate RSI and EMA200.');
                 break;
+            case 'master':
             default:
-                analysis = masterAnalysis(stock, fundamentals, null, quote);
+                analysis = masterAnalysis(stock, fundamentals, technicals, quote);
+                break;
         }
 
         res.json({
             symbol,
             name: stock.name,
             sector: stock.sector,
-            currentPrice: quote?.regularMarketPrice,
-            change: quote?.regularMarketChangePercent,
+            currentPrice: quote.regularMarketPrice,
+            change: quote.regularMarketChangePercent,
             analysis,
+            dataQuality: {
+                fundamentalsAvailable: Object.values(ratios).some(value => value !== null && value !== undefined && Number.isFinite(Number(value))),
+                technicalsAvailable: Boolean(technicals),
+                historyBars: bars.length,
+                dataTimestamp: quote.regularMarketTime ? new Date(quote.regularMarketTime * 1000).toISOString() : null
+            },
             timestamp: new Date().toISOString()
         });
     } catch (error) {
-        console.error(`Strategy analysis error:`, error.message);
+        console.error('Strategy analysis error:', error.message);
         res.status(500).json({ error: error.message });
     }
 });
-
 // Get top picks by strategy
 app.get('/api/strategy/:type/recommendations', async (req, res) => {
     const { type } = req.params;
