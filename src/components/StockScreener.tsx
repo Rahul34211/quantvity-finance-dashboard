@@ -149,8 +149,11 @@ export function StockScreener({ onSelectStock }: StockScreenerProps) {
                 <div className="p-3 border-b border-slate-700/50 flex items-center justify-between bg-slate-800/50">
                     <div className="flex flex-col">
                         <h2 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-                            New Screen
+                            Stock Screener
                         </h2>
+                        <span className="text-[9px] text-amber-300 mt-1">
+                            Live quote/PE enrichment is best-effort. ROE, broker ratings, sentiment and forward targets may be unavailable.
+                        </span>
                         <span className="text-[10px] text-slate-400">
                             Showing {Math.min((page - 1) * limit + 1, totalResults)}-{Math.min(page * limit, totalResults)} of {totalResults.toLocaleString()} results
                         </span>
@@ -266,16 +269,19 @@ export function StockScreener({ onSelectStock }: StockScreenerProps) {
                                     </div>
                                     <div className={clsx(
                                         "col-span-1 text-right text-sm font-mono font-bold",
-                                        stock.changePercent >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                        stock.changePercent === null || stock.changePercent === undefined ? 'text-slate-500' :
+                                            stock.changePercent >= 0 ? 'text-emerald-400' : 'text-rose-400'
                                     )}>
-                                        {stock.changePercent > 0 ? '+' : ''}{stock.changePercent?.toFixed(1)}%
+                                        {stock.changePercent === null || stock.changePercent === undefined
+                                            ? 'N/A'
+                                            : `${stock.changePercent > 0 ? '+' : ''}${stock.changePercent.toFixed(1)}%`}
                                     </div>
                                     <div className="col-span-1 text-right text-xs font-mono text-slate-400">
                                         {stock.pe > 0 ? stock.pe.toFixed(0) : '-'}
                                     </div>
                                     <div className="col-span-2 flex justify-center flex-col gap-1 items-center">
                                         {/* Analyst Rating Badge */}
-                                        {stock.analystRating && (
+                                        {stock.analystRating ? (
                                             <span className={clsx(
                                                 "text-[9px] font-bold px-1.5 py-0.5 rounded border uppercase w-20 text-center",
                                                 stock.analystRating.includes('BUY') ? "bg-emerald-950/50 text-emerald-400 border-emerald-800" :
@@ -284,9 +290,11 @@ export function StockScreener({ onSelectStock }: StockScreenerProps) {
                                             )}>
                                                 {stock.analystRating}
                                             </span>
+                                        ) : (
+                                            <span className="text-[9px] text-slate-600">N/A</span>
                                         )}
                                         {/* Sentiment Bar */}
-                                        {stock.sentimentScore !== undefined && (
+                                        {stock.sentimentScore !== undefined && stock.sentimentScore !== null && (
                                             <div className="w-16 h-1 bg-slate-800 rounded-full overflow-hidden flex">
                                                 <div
                                                     className={clsx("h-full", stock.sentimentScore > 0.5 ? "bg-emerald-500" : "bg-rose-500")}
@@ -296,13 +304,15 @@ export function StockScreener({ onSelectStock }: StockScreenerProps) {
                                         )}
                                     </div>
                                     <div className="col-span-2 text-right">
-                                        {stock.prediction && (
+                                        {stock.prediction ? (
                                             <div className="flex flex-col items-end">
                                                 <span className="text-xs font-mono text-slate-200">₹{stock.prediction.target}</span>
                                                 <span className={clsx("text-[9px]", stock.prediction.percent >= 0 ? "text-emerald-500" : "text-rose-500")}>
                                                     {stock.prediction.percent > 0 ? '+' : ''}{stock.prediction.percent}%
                                                 </span>
                                             </div>
+                                        ) : (
+                                            <span className="text-[9px] text-slate-600">Not validated</span>
                                         )}
                                     </div>
                                     <div className="col-span-2 text-right text-xs font-mono text-slate-400">
