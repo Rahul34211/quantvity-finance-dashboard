@@ -111,13 +111,18 @@ export function IPODashboard() {
 
             {/* Grid Content */}
             <div className="flex-1 overflow-auto p-6 bg-[url('/grid.svg')] bg-fixed bg-center">
+                {dataWarning && (
+                    <div className="mb-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
+                        {dataWarning}
+                    </div>
+                )}
                 {ipos.length === 0 && !loading ? (
                     <div className="text-center py-20">
                         <div className="bg-slate-900/50 inline-block p-4 rounded-full mb-4">
                             <AlertTriangle className="w-8 h-8 text-slate-500" />
                         </div>
-                        <h3 className="text-slate-300 font-medium">No Active IPOs Found</h3>
-                        <p className="text-slate-500 text-sm mt-1">Check back later for new opportunities</p>
+                        <h3 className="text-slate-300 font-medium">Official IPO Data Unavailable</h3>
+                        <p className="text-slate-500 text-sm mt-1">No verified IPO, subscription or grey-market premium feed is connected.</p>
                     </div>
                 ) : (
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
