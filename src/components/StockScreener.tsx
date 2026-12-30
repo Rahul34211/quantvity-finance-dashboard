@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Filter, Search, RefreshCw, ArrowUpDown, Loader2, Star, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Filter, Search, RefreshCw, ArrowUpDown, Loader2, Star } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useMarketData } from '../context/MarketDataContext';
 import { getScreenerData } from '../services/apiService';
