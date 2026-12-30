@@ -10,8 +10,8 @@ interface PredictionRow {
     symbol: string;
     name: string;
     sector: string;
-    price: number;
-    change: number;
+    price: number | null;
+    change: number | null;
     expectedPrice: number | null;
     expectedChangePercent: number | null;
     signal: 'BUY' | 'SELL' | 'HOLD' | 'NEUTRAL' | 'STRONG BUY' | 'STRONG SELL' | 'INSUFFICIENT DATA';
@@ -154,7 +154,7 @@ export default function MasterPredictionsTable() {
                                     <div className="text-[10px] text-slate-500 truncate max-w-[150px]">{row.name}</div>
                                 </td>
                                 <td className="p-3 text-right font-mono text-slate-300">
-                                    {row.price > 0 ? row.price.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) : 'N/A'}
+                                    {row.price !== null && row.price > 0 ? row.price.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) : 'N/A'}
                                 </td>
                                 <td className="p-3 text-right font-mono font-bold">
                                     {row.expectedPrice === null ? 'Not validated' : row.expectedPrice.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
