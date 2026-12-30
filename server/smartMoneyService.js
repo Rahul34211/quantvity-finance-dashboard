@@ -76,7 +76,10 @@ async function getFIIDIIData() {
             trend: diiNet > 0 ? 'BUYING' : 'SELLING'
         },
         summary: `FIIs are net ${fiiNet > 0 ? 'buyers' : 'sellers'} of ₹${Math.abs(fiiNet).toFixed(0)}Cr, while DIIs are net ${diiNet > 0 ? 'buyers' : 'sellers'}`,
-        marketSentiment: (fiiNet + diiNet) > 0 ? 'BULLISH' : 'BEARISH'
+        marketSentiment: 'UNAVAILABLE',
+        simulated: true,
+        dataSource: 'SIMULATED_TEMPLATE',
+        warning: 'FII/DII values are generated demo values, not exchange-reported activity.'
     };
 }
 
@@ -118,7 +121,7 @@ function getBulkDeals() {
         });
     }
 
-    return [...liveDeals, ...baseDeals].slice(0, 15);
+    return [...liveDeals, ...baseDeals].slice(0, 15).map(deal => ({ ...deal, simulated: true, dataSource: 'SIMULATED_TEMPLATE' }));
 }
 
 // Track insider trading (SAST data)
@@ -132,7 +135,9 @@ function getInsiderTrades() {
             transactionType: 'BUY',
             shares: 25000,
             value: 87500000,
-            mode: 'Open Market'
+            mode: 'Open Market',
+            simulated: true,
+            dataSource: 'STATIC_EXAMPLE'
         },
         {
             date: '2024-12-14',
@@ -142,7 +147,9 @@ function getInsiderTrades() {
             transactionType: 'BUY',
             shares: 5000000,
             value: 2250000000,
-            mode: 'Inter-se Transfer'
+            mode: 'Inter-se Transfer',
+            simulated: true,
+            dataSource: 'STATIC_EXAMPLE'
         },
         {
             date: '2024-12-12',
@@ -152,7 +159,9 @@ function getInsiderTrades() {
             transactionType: 'SELL',
             shares: 100000,
             value: 165000000,
-            mode: 'ESOP Exercise'
+            mode: 'ESOP Exercise',
+            simulated: true,
+            dataSource: 'STATIC_EXAMPLE'
         }
     ];
 }
@@ -161,6 +170,9 @@ function getInsiderTrades() {
 function getHedgeFundHoldings() {
     return {
         lastUpdated: '2024-09-30', // Q3 2024 filings
+        simulated: true,
+        dataSource: 'STATIC_EXAMPLE',
+        warning: 'Illustrative historical holdings only; not current 13F or Indian institutional data.'
         topHoldings: [
             {
                 fund: 'Berkshire Hathaway',
@@ -210,28 +222,18 @@ function getHedgeFundHoldings() {
 // Generate smart money signals
 async function generateSmartMoneySignals(symbol) {
     const fiidii = await getFIIDIIData();
-    const bulkDeals = getBulkDeals().filter(d => d.symbol === symbol);
-
+    const bulkDeals = getBulkDeals().filter(d => d.symbol === symbol && !d.simulated);
     const signals = [];
 
-    // FII/DII signal
-    if (fiidii.fii.netValue > 1000) {
-        signals.push({
-            type: 'FII_BUYING',
-            strength: 'STRONG',
-            message: `FIIs are net buyers (₹${fiidii.fii.netValue.toFixed(0)} Cr)`,
-            impact: 'BULLISH'
-        });
-    } else if (fiidii.fii.netValue < -1000) {
-        signals.push({
-            type: 'FII_SELLING',
-            strength: 'STRONG',
-            message: `FIIs are net sellers (₹${Math.abs(fiidii.fii.netValue).toFixed(0)} Cr)`,
-            impact: 'BEARISH'
-        });
+    // Never derive institutional-flow signals from generated demo values.
+    if (!fiidii.simulated) {
+        if (fiidii.fii?.netValue > 1000) {
+            signals.push({ type: 'FII_BUYING', strength: 'STRONG', message: `FIIs are net buyers (₹${fiidii.fii.netValue.toFixed(0)} Cr)`, impact: 'BULLISH' });
+        } else if (fiidii.fii?.netValue < -1000) {
+            signals.push({ type: 'FII_SELLING', strength: 'STRONG', message: `FIIs are net sellers (₹${Math.abs(fiidii.fii.netValue).toFixed(0)} Cr)`, impact: 'BEARISH' });
+        }
     }
 
-    // Bulk deal signals
     bulkDeals.forEach(deal => {
         signals.push({
             type: deal.side === 'BUY' ? 'BULK_BUY' : 'BULK_SELL',
@@ -244,8 +246,10 @@ async function generateSmartMoneySignals(symbol) {
     return {
         symbol,
         signals,
-        overallSentiment: signals.filter(s => s.impact === 'BULLISH').length >
+        overallSentiment: signals.length === 0 ? 'UNKNOWN' :
+            signals.filter(s => s.impact === 'BULLISH').length >
             signals.filter(s => s.impact === 'BEARISH').length ? 'BULLISH' : 'BEARISH',
+        dataStatus: signals.length === 0 ? 'INSUFFICIENT_VERIFIED_DATA' : 'VERIFIED_SOURCE_DATA',
         lastUpdated: new Date().toISOString()
     };
 }
