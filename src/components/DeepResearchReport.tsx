@@ -12,6 +12,10 @@ interface ReportData {
     score: string;
     verdict: string;
     targetPrice: string;
+    warning?: string;
+    dataStatus?: string;
+    availableParameters?: number;
+    totalParameters?: number;
     categories: {
         financialHealth: { score: string; weight: string };
         valuation: { score: string; weight: string };
@@ -28,7 +32,7 @@ interface ReportData {
     parameters: Array<{
         id: number;
         name: string;
-        score: number;
+        score: number | null;
         value: string;
         threshold: string;
     }>;
@@ -101,8 +105,9 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
     if (!report) return null;
 
     const score = parseFloat(report.score);
-    const scoreColor = score >= 8 ? 'text-success' : score >= 5 ? 'text-yellow-400' : 'text-danger';
-    const scoreBg = score >= 8 ? 'bg-success/20' : score >= 5 ? 'bg-yellow-500/20' : 'bg-danger/20';
+    const scoreAvailable = Number.isFinite(score);
+    const scoreColor = !scoreAvailable ? 'text-slate-400' : score >= 8 ? 'text-success' : score >= 5 ? 'text-yellow-400' : 'text-danger';
+    const scoreBg = !scoreAvailable ? 'bg-slate-800/50' : score >= 8 ? 'bg-success/20' : score >= 5 ? 'bg-yellow-500/20' : 'bg-danger/20';
 
     return (
         <div className="h-full flex flex-col p-6 overflow-y-auto custom-scrollbar bg-slate-950/50">
@@ -114,10 +119,10 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
                     <div>
                         <h1 className="text-3xl font-black text-white tracking-tight mb-2 flex items-center gap-3">
                             <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-purple-400">Deep Mind</span>
-                            <span className="text-sm font-mono text-slate-500 bg-slate-900/50 px-2 py-1 rounded border border-slate-800">AI-POWERED</span>
+                            <span className="text-sm font-mono text-slate-500 bg-slate-900/50 px-2 py-1 rounded border border-slate-800">RULE-BASED SCREENING</span>
                         </h1>
                         <p className="text-slate-400 max-w-2xl text-lg">
-                            Autonomous equity research for <span className="font-bold text-white">{symbol}</span>. Synthesizing market data, sentiment, and fundamental models.
+                            Rule-based equity screening for <span className="font-bold text-white">{symbol}</span>. Scores are based only on metrics returned by the available data source.
                         </p>
                     </div>
                     <button className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-sm font-bold transition-all hover:scale-105 active:scale-95 group z-10">
@@ -138,7 +143,7 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
                             <h1 className="text-4xl font-black tracking-tight">{report.company}</h1>
                             <span className="px-3 py-1 bg-slate-800 rounded-full text-xs font-mono border border-slate-700">NSE</span>
                             <span className="px-3 py-1 bg-emerald-900/30 text-emerald-400 rounded-full text-xs font-bold border border-emerald-500/30 flex items-center gap-1">
-                                <Shield className="w-3 h-3" /> Scanned from 7200+ Universe
+                                <Shield className="w-3 h-3" /> NSE/BSE listing reference
                             </span>
                         </div>
                         <p className="text-muted text-lg">Deep Research Investment Report</p>
@@ -153,7 +158,7 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
 
                         <div className={`flex flex-col items-center justify-center w-24 h-24 rounded-2xl border-2 ${scoreBg.replace('bg-', 'border-')} ${scoreBg} backdrop-blur-md`}>
                             <span className={`text-3xl font-bold ${scoreColor}`}>{report.score}</span>
-                            <span className="text-[10px] uppercase font-bold opacity-70">/ 10.0</span>
+                            <span className="text-[10px] uppercase font-bold opacity-70">{scoreAvailable ? '/ 10.0' : 'NO SCORE'}</span>
                         </div>
                     </div>
                 </div>
@@ -165,23 +170,23 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
                             report.verdict.includes('SELL') ? "bg-danger/10 text-danger border-danger/30" :
                                 "bg-yellow-500/10 text-yellow-500 border-yellow-500/30"
                     )}>
-                        <span className="text-[10px] uppercase opacity-60 mb-1 tracking-widest">Master Verdict</span>
+                        <span className="text-[10px] uppercase opacity-60 mb-1 tracking-widest">Screening Verdict</span>
                         <div className="text-xl">{report.verdict}</div>
                     </div>
 
                     <div className="md:col-span-2 bg-slate-900/60 rounded-xl border border-white/5 p-4 flex items-center justify-between">
                         <div className="flex-1">
                             <span className="text-[10px] text-muted uppercase tracking-wider font-bold mb-2 block">Valuation Spectrum</span>
-                            <ValuationGauge currentPrice={report.targetPrice} intrinsicValue={report.targetPrice} />
+                            <p className="text-xs text-slate-400">An intrinsic-value model is not implemented. No target price or upside is calculated.</p>
                         </div>
                         <div className="pl-6 border-l border-white/5 text-right space-y-2">
                             <div>
-                                <div className="text-[9px] text-muted uppercase">Target Price</div>
-                                <div className="text-sm font-mono font-bold text-primary">₹{report.targetPrice}</div>
+                                <div className="text-[9px] text-muted uppercase">Price Target</div>
+                                <div className="text-sm font-mono font-bold text-slate-400">Not calculated</div>
                             </div>
                             <div>
-                                <div className="text-[9px] text-muted uppercase">Upside</div>
-                                <div className="text-sm font-mono font-bold text-success">+{(Math.random() * 25 + 5).toFixed(1)}%</div>
+                                <div className="text-[9px] text-muted uppercase">Expected Return</div>
+                                <div className="text-sm font-mono font-bold text-slate-400">Not validated</div>
                             </div>
                         </div>
                     </div>
@@ -196,20 +201,10 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
                         <Activity className="w-4 h-4" />
                         Investment Catalysts
                     </h3>
-                    <div className="space-y-4">
-                        {[
-                            { title: 'Market Dominance', desc: 'Leading market share in core vertical with pricing power.' },
-                            { title: 'Deleveraging Cycle', desc: 'Aggressive debt reduction expected to boost ROE by 200bps.' },
-                            { title: 'Technical Breakout', desc: 'Price consolidating above 200DMA with high volume accumulation.' }
-                        ].map((item, idx) => (
-                            <div key={idx} className="flex gap-3">
-                                <div className="mt-1 w-1.5 h-1.5 rounded-full bg-primary flex-shrink-0" />
-                                <div>
-                                    <h4 className="text-xs font-bold text-slate-200">{item.title}</h4>
-                                    <p className="text-[10px] text-muted leading-relaxed">{item.desc}</p>
-                                </div>
-                            </div>
-                        ))}
+                    <div className="space-y-3 text-xs text-slate-400">
+                        <p>Company-specific catalysts are not inferred from generic templates.</p>
+                        <p>Verified financial metrics available: {report.availableParameters ?? 0}/{report.totalParameters ?? 25}.</p>
+                        {report.warning && <p>{report.warning}</p>}
                     </div>
                 </div>
 
@@ -242,9 +237,9 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
                 <div className="p-4 border-b border-white/10 bg-slate-900/50 flex justify-between items-center">
                     <h3 className="font-bold text-lg flex items-center gap-2">
                         <FileText className="w-5 h-5 text-primary" />
-                        25-Parameter Scorecard
+                        Metric Availability Scorecard
                     </h3>
-                    <span className="text-xs text-muted">Passing Score: 7.0/10</span>
+                    <span className="text-xs text-muted">{report.availableParameters ?? 0}/{report.totalParameters ?? 25} scored metrics</span>
                 </div>
 
                 <div className="overflow-x-auto">
@@ -269,17 +264,19 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
                                             <div className="w-16 h-2 bg-slate-800 rounded-full overflow-hidden">
                                                 <div
                                                     className={clsx("h-full rounded-full",
-                                                        param.score >= 8 ? "bg-success" :
+                                                        param.score === null ? "bg-slate-700" : param.score >= 8 ? "bg-success" :
                                                             param.score >= 5 ? "bg-yellow-500" : "bg-danger"
                                                     )}
-                                                    style={{ width: `${param.score * 10}%` }}
+                                                    style={{ width: `${(param.score ?? 0) * 10}%` }}
                                                 />
                                             </div>
-                                            <span className="font-bold w-6">{param.score}</span>
+                                            <span className="font-bold w-6">{param.score === null ? 'N/A' : param.score}</span>
                                         </div>
                                     </td>
                                     <td className="p-4 text-center">
-                                        {param.score >= 8 ? (
+                                        {param.score === null ? (
+                                            <span className="text-slate-500 text-xs">Unavailable</span>
+                                        ) : param.score >= 8 ? (
                                             <span className="text-success flex justify-center"><CheckCircle className="w-4 h-4" /></span>
                                         ) : param.score <= 4 ? (
                                             <span className="text-danger flex justify-center"><AlertTriangle className="w-4 h-4" /></span>
@@ -296,8 +293,8 @@ export function DeepResearchReport({ symbol }: { symbol: string }) {
 
             {/* Disclaimer */}
             <div className="text-center text-xs text-slate-600 mt-8 pb-8">
-                <p>Generated by Quantvity AI • Not Investment Advice • Data sourced from Screener.in & Yahoo Finance</p>
-                <p>Score reflects automated quantitative analysis and may not capture qualitative nuances.</p>
+                <p>Automated screening only • No price prediction or probability of profit • Verify source metrics before decisions</p>
+                <p>Unavailable metrics are excluded, not treated as neutral. No guaranteed trade outcome is implied.</p>
             </div>
         </div>
     );
