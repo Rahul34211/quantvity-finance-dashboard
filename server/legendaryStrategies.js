@@ -40,15 +40,15 @@ function buffettAnalysis(stock, fundamentals) {
     const ratios = fundamentals?.ratios || {};
 
     // 1. Return on Equity (Buffett loves > 15%)
-    if (ratios.roe) {
-        if (ratios.roe > 20) {
+    if (ratios.roe !== null && ratios.roe !== undefined && Number.isFinite(Number(ratios.roe))) {
+        if (Number(ratios.roe) > 20) {
             analysis.score += 15;
             analysis.factors.push({ name: 'ROE Excellence', value: `${ratios.roe}%`, signal: 'VERY BULLISH' });
             analysis.reasons.push(`Exceptional capital efficiency (ROE: ${ratios.roe}%) indicates strong competitive advantage`);
-        } else if (ratios.roe > 15) {
+        } else if (Number(ratios.roe) > 15) {
             analysis.score += 10;
             analysis.factors.push({ name: 'ROE', value: `${ratios.roe}%`, signal: 'BULLISH' });
-        } else if (ratios.roe < 10) {
+        } else if (Number(ratios.roe) < 10) {
             analysis.score -= 10;
         }
     }
@@ -179,6 +179,8 @@ function quantAnalysis(stock, technicals, quote) {
     const price = Number.isFinite(quote?.regularMarketPrice) ? quote.regularMarketPrice : stock.price;
 
     if (rsi === null || ema200 === null || !Number.isFinite(price) || price <= 0) {
+        analysis.score = null;
+        analysis.recommendation = 'UNAVAILABLE';
         analysis.reasons.push('Insufficient verified technical history: RSI and a calculated 200-day EMA are required.');
         analysis.signals.push('No trade signal: missing technical inputs');
         return analysis;
@@ -366,11 +368,11 @@ function peterLynchAnalysis(stock, fundamentals) {
     }
 
     // 3. Debt/Equity (Lynch avoided high debt companies)
-    if (ratios.debtToEquity !== undefined) {
-        if (ratios.debtToEquity < 0.3) {
+    if (ratios.debtToEquity !== null && ratios.debtToEquity !== undefined && Number.isFinite(Number(ratios.debtToEquity))) {
+        if (Number(ratios.debtToEquity) < 0.3) {
             analysis.score += 12;
             analysis.reasons.push('Conservative leverage - reduced bankruptcy risk');
-        } else if (ratios.debtToEquity > 1) {
+        } else if (Number(ratios.debtToEquity) > 1) {
             analysis.score -= 10;
             analysis.reasons.push('High debt reduces margin of safety');
         }
@@ -497,7 +499,7 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
 
                     const ratios = fundamentals?.ratios || {};
                     const metric = key => ratios[key] !== null && ratios[key] !== undefined && Number.isFinite(Number(ratios[key]));
-                    const hasBuffettInputs = metric('roe') && metric('debtToEquity') && metric('peRatio');
+                    const hasBuffettInputs = metric('roe') && metric('debtToEquity') && metric('peRatio') && Number(ratios.peRatio) > 0;
                     const hasGrowthInputs =
                         (metric('profitCAGR5Y') || metric('profitCAGR10Y')) &&
                         metric('peRatio') && metric('opm');
