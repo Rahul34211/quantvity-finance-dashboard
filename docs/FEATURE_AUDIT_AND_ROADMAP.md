@@ -57,6 +57,9 @@ The later review also removed or disabled further simulated screens/endpoints:
 - The screener explicitly rejects P/E, ROE, market-cap, price, broker-rating and sentiment filters until those metrics are enriched and validated across the relevant universe.
 - Static fallback universe symbols are still available for search/navigation, but valuation and trading metrics are null.
 
+- The prototype portfolio and alerts APIs are now blocked when `NODE_ENV=production`; they remain available for local development only until authenticated ownership checks and persistent storage exist.
+- The market snapshot panel is quote-only and explicitly reports that institutional flows and a market-wide outlook are unavailable.
+
 ## How to interpret model outputs
 
 - A **model score** is a rule-based ranking generated from the selected input metrics. It is not a calibrated 0–100% chance of a profitable trade.
