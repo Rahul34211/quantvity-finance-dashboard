@@ -86,7 +86,9 @@ async function fetchAPI<T>(endpoint: string, options?: RequestInit & { ttl?: num
         });
 
         if (!response.ok) {
-            throw new Error(`API Error: ${response.statusText}`);
+            let payload: any = null;
+            try { payload = await response.json(); } catch { /* response may be non-JSON */ }
+            throw new Error(payload?.warning || payload?.error || `API Error: ${response.status} ${response.statusText}`);
         }
 
         const data = await response.json();
