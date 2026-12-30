@@ -12,10 +12,10 @@ interface PredictionRow {
     sector: string;
     price: number;
     change: number;
-    expectedPrice: number;
-    expectedChangePercent: number;
-    signal: 'BUY' | 'SELL' | 'HOLD' | 'NEUTRAL';
-    confidence: number;
+    expectedPrice: number | null;
+    expectedChangePercent: number | null;
+    signal: 'BUY' | 'SELL' | 'HOLD' | 'NEUTRAL' | 'STRONG BUY' | 'STRONG SELL' | 'INSUFFICIENT DATA';
+    confidence: number | null;
     reason: string;
 }
 
@@ -67,13 +67,13 @@ export default function MasterPredictionsTable() {
                 <div className="flex items-center gap-4">
                     <h2 className="text-lg font-bold flex items-center gap-2">
                         <TrendingUp className="w-5 h-5 text-primary" />
-                        Master Predictions
+                        Technical Signals
                     </h2>
                     <div className="relative">
                         <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
                         <input
                             type="text"
-                            placeholder="Search 7000+ Stocks..."
+                            placeholder="Search listed stocks..."
                             value={search}
                             onChange={handleSearch}
                             className="bg-slate-800 border border-slate-700 rounded-lg pl-9 pr-4 py-1.5 text-sm w-64 focus:outline-none focus:border-primary transition-colors"
@@ -122,9 +122,9 @@ export default function MasterPredictionsTable() {
                             <th className="p-3 border-b border-slate-800 w-16">Signal</th>
                             <th className="p-3 border-b border-slate-800">Symbol</th>
                             <th className="p-3 border-b border-slate-800 text-right">Price</th>
-                            <th className="p-3 border-b border-slate-800 text-right">Target (1W)</th>
-                            <th className="p-3 border-b border-slate-800 text-right">Expected %</th>
-                            <th className="p-3 border-b border-slate-800 text-center">Confidence</th>
+                            <th className="p-3 border-b border-slate-800 text-right">Forward Target</th>
+                            <th className="p-3 border-b border-slate-800 text-right">Forward Return</th>
+                            <th className="p-3 border-b border-slate-800 text-center">Model Score</th>
                             <th className="p-3 border-b border-slate-800">Model Reasoning</th>
                         </tr>
                     </thead>
@@ -157,31 +157,16 @@ export default function MasterPredictionsTable() {
                                     {row.price.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
                                 </td>
                                 <td className="p-3 text-right font-mono font-bold">
-                                    {row.expectedPrice.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                                    {row.expectedPrice === null ? 'Not validated' : row.expectedPrice.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
                                 </td>
                                 <td className="p-3 text-right">
-                                    <div className={clsx(
-                                        "flex items-center justify-end gap-1 font-mono",
-                                        row.expectedChangePercent > 0 ? "text-emerald-400" :
-                                            row.expectedChangePercent < 0 ? "text-rose-400" : "text-slate-400"
-                                    )}>
-                                        {row.expectedChangePercent > 0 ? <ArrowUpRight className="w-3 h-3" /> :
-                                            row.expectedChangePercent < 0 ? <ArrowDownRight className="w-3 h-3" /> : <Minus className="w-3 h-3" />}
-                                        {Math.abs(row.expectedChangePercent).toFixed(2)}%
+                                    <div className="text-slate-500 text-xs">
+                                        {row.expectedChangePercent === null ? 'Not validated' : `${row.expectedChangePercent.toFixed(2)}%`}
                                     </div>
                                 </td>
                                 <td className="p-3 text-center">
-                                    <div className="inline-flex items-center gap-1.5" title={`${row.confidence}% Confidence`}>
-                                        <div className="w-16 h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                                            <div
-                                                className={clsx(
-                                                    "h-full rounded-full",
-                                                    row.confidence > 75 ? "bg-emerald-500" :
-                                                        row.confidence > 50 ? "bg-yellow-500" : "bg-slate-500"
-                                                )}
-                                                style={{ width: `${row.confidence}%` }}
-                                            />
-                                        </div>
+                                    <div className="text-xs font-mono text-slate-300">
+                                        {row.confidence === null ? 'N/A' : `${row.confidence}/100`}
                                     </div>
                                 </td>
                                 <td className="p-3">
@@ -205,7 +190,7 @@ export default function MasterPredictionsTable() {
             {/* Footer Status */}
             <div className="px-4 py-2 border-t border-slate-800 bg-slate-900/50 text-[10px] text-slate-500 flex justify-between">
                 <span>Showing {data.length} of {limit} per page</span>
-                <span>AI Prediction Engine v2.1 • Weekly Horizon</span>
+                <span>Technical indicator score only • No validated forward-return model</span>
             </div>
         </div>
     );
