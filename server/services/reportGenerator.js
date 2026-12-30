@@ -20,7 +20,7 @@ function scoreMetric(value, thresholds, inverse = false) {
 function generateDeepReport(metrics = {}, marketData = {}) {
     const r = metrics.ratios || {};
     const quarters = Array.isArray(metrics.quarters) ? metrics.quarters : [];
-    const symbol = metrics.symbol || 'STOCK';
+    const symbol = metrics.symbol || marketData.symbol || 'STOCK';
 
     const read = key => {
         const value = r[key];
