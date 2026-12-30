@@ -60,6 +60,73 @@ The later review also removed or disabled further simulated screens/endpoints:
 - The prototype portfolio and alerts APIs are now blocked when `NODE_ENV=production`; they remain available for local development only until authenticated ownership checks and persistent storage exist.
 - The market snapshot panel is quote-only and explicitly reports that institutional flows and a market-wide outlook are unavailable.
 
+
+## BSE / NSE / Screener.in integration plan
+
+### What is now in the repository
+
+- `.mcp.json` registers NSE's two official remote MCP servers for a local developer MCP client: `nse-bhavcopy` (EOD/history) and `cm-market` (intraday snapshots, approximately 1–3 minutes delayed).
+- `server/integrations/nseMcpClient.js` implements a read-only Streamable HTTP MCP client using Node's built-in `fetch`; it performs initialize, tool discovery, tool calls and best-effort session cleanup.
+- `NSE_MCP_ENABLED` and `NSE_MCP_PERSONAL_RESEARCH_ONLY` are both required. The connector is hard-disabled whenever `NODE_ENV=production`.
+- The local-only web API exposes tool discovery, one NSE quote and up to three months of daily EOD history. Responses have no-store headers and are never wired into analysis scores, ML, backtests or buy/sell calls.
+- `server/integrations/bseProvider.js` is a disabled contract adapter. It reports whether BSE subscription configuration exists, but does not guess undocumented BSE endpoints or authentication.
+- The new **Data Sources** screen lets the operator inspect connector status and upload a Screener CSV for an in-memory browser preview. The file is not uploaded to the backend or persisted.
+
+### NSE MCP — research only
+
+Official endpoints:
+
+- Historical/EOD: `https://mcp.nseindia.in/bhavcopy/cm/mcp`
+- Delayed cash-market snapshots: `https://mcp.nseindia.in/cmmkt/mcp`
+
+The official NSE page states that EOD history covers roughly five years and near-real-time snapshots are delayed by 1–3 minutes; it does not provide tick-by-tick/order-book data through these MCP endpoints. More importantly, the NSE terms state informational/learning use only and prohibit redistribution/commercial use and commercial exploitation or model/algorithm training. The page says it is not meant for real-time trading, investment advice or commercial products.
+
+Therefore this project deliberately:
+- keeps the website MCP route local/non-production only;
+- does not persist or cache MCP data;
+- does not pass NSE MCP responses into Quantvity's strategy engine, ML, training or backtests;
+- does not generate BUY/SELL recommendations from NSE MCP data; and
+- requires a separately licensed/authorised data source for any hosted customer-facing product.
+
+### BSE — production data requires a contract
+
+BSE's self-service data feed portal describes equity, equity-derivatives, corporate-data, indices and delayed-data API products. Its onboarding describes registration/KYC, plan selection, agreements and payment. BSE's actual base URL, authentication, payload schemas, permitted display, retention and redistribution rights depend on the chosen plan and must come from BSE's technical pack.
+
+Implementation steps after access is granted:
+1. Confirm whether the contract is EOD, delayed, real-time, corporate data or a combination.
+2. Confirm internal/non-display and external display/redistribution rights for this website.
+3. Put the API base URL and secret in the hosting provider's secret manager.
+4. Map BSE security codes/ISINs to the canonical symbol master.
+5. Add schema validation, request quotas, source timestamps, corporate-action handling and provider-health alerts.
+6. Only then enable BSE quote/history/corporate endpoints.
+
+Do not scrape the BSE website or invent a private endpoint as a substitute for the contracted feed.
+
+### Screener.in — manual premium CSV workflow
+
+Screener's own support article says it does not provide APIs and documents the Premium CSV export. Its published terms describe personal, non-commercial transitory viewing and restrict copying, commercial use, public display and mirroring.
+
+The new browser import is deliberately user-triggered and in-memory:
+1. Export a CSV manually from your Screener account using Edit Columns → Export.
+2. Open **Data Sources → Import Screener CSV**.
+3. Review the mapped company, exchange code, CMP, P/E, ROE, ROCE, debt/equity and market-cap columns.
+4. Clear the preview when finished. No CSV is posted to the server, stored in the database or made available to other users.
+
+This path is for the user's own permitted personal research only. Obtain written permission and a suitable licence before using Screener data in a public/commercial service or redistributing it. No browser-cookie reuse, hidden endpoint calls or unattended scraping have been added.
+
+### Production market-data architecture
+
+For a commercial/multi-user terminal, use BSE/NSE exchange contracts or an authorised data vendor that explicitly allows the intended display and algorithmic uses. Keep source adapters behind a canonical `MarketDataProvider` interface, with:
+- symbol master / exchange / ISIN mapping;
+- quote, OHLCV, corporate-action, fundamentals and F&O schemas;
+- source timestamp, exchange timestamp, delay and entitlement flags;
+- provenance, freshness thresholds and stale-data rejection;
+- separate permissions for display, non-display, internal algorithm use and redistribution; and
+- no automatic fallback from a licensed source to scraped/demo values.
+
+The current integration work does not activate BSE data because no BSE technical pack or credentials have been supplied, and it does not make Screener.in an API. Those are explicit prerequisites rather than assumed connections.
+
+
 ## How to interpret model outputs
 
 - A **model score** is a rule-based ranking generated from the selected input metrics. It is not a calibrated 0–100% chance of a profitable trade.
