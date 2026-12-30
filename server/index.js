@@ -1316,87 +1316,58 @@ app.get('/api/predictions', async (req, res) => {
 app.get('/api/analyze/:symbol', async (req, res) => {
     try {
         const symbol = req.params.symbol;
-
-        // Fetch all data in parallel
-        const [quote, fundamentals, smartMoney, sentiment] = await Promise.all([
-            yahooFinance.quote(mapSymbol(symbol)).catch(() => null),
-            fetchFundamentals(symbol).catch(() => ({})),
-            generateSmartMoneySignals(symbol),
-            Promise.resolve(getAggregateSentiment(symbol))
+        const mappedSym = mapSymbol(symbol);
+        const [quote, fundamentals, history] = await Promise.all([
+            yahooFinance.quote(mappedSym).catch(() => null),
+            fetchFundamentals(symbol).catch(() => ({ ratios: {} })),
+            yahooFinance.chart(mappedSym, {
+                period1: new Date(Date.now() - 500 * 24 * 60 * 60 * 1000),
+                interval: '1d'
+            }).catch(() => null)
         ]);
 
-        // Calculate composite score
-        let score = 50;
-        const factors = [];
-
-        // Price momentum
-        if (quote) {
-            const change = quote.regularMarketChangePercent || 0;
-            if (change > 2) {
-                score += 10;
-                factors.push({ name: 'Momentum', signal: 'POSITIVE', detail: `+${change.toFixed(1)}% today` });
-            } else if (change < -2) {
-                score -= 10;
-                factors.push({ name: 'Momentum', signal: 'NEGATIVE', detail: `${change.toFixed(1)}% today` });
-            }
+        if (!quote || !Number.isFinite(quote.regularMarketPrice) || quote.regularMarketPrice <= 0) {
+            return res.status(404).json({ error: 'Verified market data is unavailable.' });
         }
 
-        // Valuation
-        const valuation = generateValuation(fundamentals);
-        if (valuation.overallRating.includes('BUY')) {
-            score += 15;
-            factors.push({ name: 'Valuation', signal: 'POSITIVE', detail: valuation.overallRating });
-        } else if (valuation.overallRating.includes('SELL')) {
-            score -= 15;
-            factors.push({ name: 'Valuation', signal: 'NEGATIVE', detail: valuation.overallRating });
+        const bars = (history?.quotes || [])
+            .filter(q => q && Number.isFinite(q.close) && q.close > 0)
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        let technicals = null;
+        if (bars.length >= 210) {
+            const closes = bars.map(q => q.close);
+            const rsiSeries = RSI.calculate({ values: closes, period: 14 });
+            const ema200Series = EMA.calculate({ values: closes, period: 200 });
+            const rsi = rsiSeries[rsiSeries.length - 1];
+            const ema200 = ema200Series[ema200Series.length - 1];
+            if (Number.isFinite(rsi) && Number.isFinite(ema200)) technicals = { rsi, ema200 };
         }
 
-        // Smart money
-        if (smartMoney.overallSentiment === 'BULLISH') {
-            score += 10;
-            factors.push({ name: 'Smart Money', signal: 'POSITIVE', detail: 'Institutional buying' });
-        } else if (smartMoney.overallSentiment === 'BEARISH') {
-            score -= 10;
-            factors.push({ name: 'Smart Money', signal: 'NEGATIVE', detail: 'Institutional selling' });
-        }
-
-        // News sentiment
-        if (sentiment.sentiment === 'POSITIVE') {
-            score += 5;
-            factors.push({ name: 'News', signal: 'POSITIVE', detail: sentiment.message });
-        } else if (sentiment.sentiment === 'NEGATIVE') {
-            score -= 5;
-            factors.push({ name: 'News', signal: 'NEGATIVE', detail: sentiment.message });
-        }
-
-        // Determine recommendation
-        score = Math.max(0, Math.min(100, score));
-        let recommendation = 'HOLD';
-        if (score >= 70) recommendation = 'STRONG BUY';
-        else if (score >= 60) recommendation = 'BUY';
-        else if (score <= 30) recommendation = 'STRONG SELL';
-        else if (score <= 40) recommendation = 'SELL';
+        const stock = {
+            symbol,
+            name: quote.shortName || symbol,
+            price: quote.regularMarketPrice,
+            change: quote.regularMarketChangePercent || 0,
+            marketCap: quote.marketCap,
+            sector: quote.sector || 'Unknown'
+        };
+        const analysis = masterAnalysis(stock, fundamentals, technicals, quote);
 
         res.json({
             symbol,
-            recommendation,
-            confidence: score,
-            factors,
+            recommendation: analysis.consensus.recommendation,
+            modelScore: analysis.consensus.masterScore,
+            modelCoverage: analysis.consensus.confidence,
+            factors: analysis.consensus.keyInsights,
+            dataQuality: analysis.dataQuality,
             timestamp: new Date().toISOString(),
-            data: {
-                quote,
-                fundamentals,
-                smartMoney,
-                sentiment
-            }
+            data: { quote, fundamentals }
         });
-
     } catch (error) {
         console.error(`Error analyzing ${req.params.symbol}:`, error.message);
         res.status(500).json({ error: error.message });
     }
 });
-
 // =====================================================
 // MASTER ANALYSIS (Combine all 5 Legendary Strategies)
 // =====================================================
