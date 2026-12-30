@@ -977,8 +977,8 @@ app.get('/api/predictions', async (req, res) => {
                 return {
                     symbol: stock.symbol,
                     name: stock.name,
-                    price: 0,
-                    change: 0,
+                    price: null,
+                    change: null,
                     expectedPrice: null,
                     expectedChangePercent: null,
                     signal: 'INSUFFICIENT DATA',
