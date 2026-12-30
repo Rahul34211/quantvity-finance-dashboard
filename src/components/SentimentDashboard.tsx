@@ -14,6 +14,7 @@ interface InsiderTrade {
     shares: number;
     value: number;
     mode: string;
+    simulated?: boolean;
 }
 
 interface AnalystRating {
@@ -31,7 +32,9 @@ export default function SentimentDashboard() {
     const [timeline, setTimeline] = useState<any[]>([]);
     const [insiderTrades, setInsiderTrades] = useState<InsiderTrade[]>([]);
     const [analystRatings, setAnalystRatings] = useState<AnalystRating[]>([]);
-    const [marketMood, setMarketMood] = useState('NEUTRAL');
+    const [marketMood, setMarketMood] = useState('UNAVAILABLE');
+    const [timelineStatus, setTimelineStatus] = useState('UNAVAILABLE');
+    const [analystStatus, setAnalystStatus] = useState('UNAVAILABLE');
 
     useEffect(() => {
         async function fetchData() {
@@ -45,16 +48,22 @@ export default function SentimentDashboard() {
                 ]);
 
                 setTimeline(timelineRes.timeline || []);
-                setInsiderTrades(insiderRes || []);
-                setAnalystRatings(ratingsRes || []);
+                setTimelineStatus(timelineRes.dataStatus || 'UNAVAILABLE');
+                setInsiderTrades(Array.isArray(insiderRes) ? insiderRes : []);
+                setAnalystRatings(Array.isArray(ratingsRes) ? ratingsRes : (ratingsRes.ratings || []));
+                setAnalystStatus(ratingsRes.dataStatus || 'UNAVAILABLE');
 
-                // Determine overall mood from latest sentiment point
-                const latest = timelineRes.timeline?.[timelineRes.timeline.length - 1]?.sentiment || 0;
-                if (latest > 0.3) setMarketMood('EXTREME GREED');
-                else if (latest > 0.1) setMarketMood('GREED');
-                else if (latest < -0.3) setMarketMood('EXTREME FEAR');
-                else if (latest < -0.1) setMarketMood('FEAR');
-                else setMarketMood('NEUTRAL');
+                // Do not derive a market mood from a missing or generated timeline.
+                if (timelineRes.dataStatus === 'UNAVAILABLE' || !timelineRes.timeline?.length) {
+                    setMarketMood('UNAVAILABLE');
+                } else {
+                    const latest = timelineRes.timeline[timelineRes.timeline.length - 1].sentiment;
+                    if (latest > 0.3) setMarketMood('EXTREME GREED');
+                    else if (latest > 0.1) setMarketMood('GREED');
+                    else if (latest < -0.3) setMarketMood('EXTREME FEAR');
+                    else if (latest < -0.1) setMarketMood('FEAR');
+                    else setMarketMood('NEUTRAL');
+                }
 
             } catch (error) {
                 console.error("Failed to load sentiment data", error);
@@ -100,6 +109,11 @@ export default function SentimentDashboard() {
 
     return (
         <div className="h-full flex flex-col bg-[#0a0c14] text-white overflow-y-auto p-6 space-y-6">
+            {(timelineStatus === 'UNAVAILABLE' || analystStatus === 'UNAVAILABLE' || insiderTrades.some(trade => trade.simulated)) && (
+                <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] text-amber-300">
+                    Data availability warning: the sentiment timeline and broker consensus are not connected. Insider trades below are static example records, not verified recent filings. No market-mood or analyst-consensus conclusion is presented.
+                </div>
+            )}
 
             {/* Header / Mood Meter */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -131,7 +145,7 @@ export default function SentimentDashboard() {
                             />
                         </div>
                     </div>
-                    <p className="text-xs text-slate-500 mt-2 relative z-10">Updated in real-time based on News & FII flows</p>
+                    <p className="text-xs text-slate-500 mt-2 relative z-10">Verified news-sentiment time series is not connected</p>
                 </div>
 
                 <div className="col-span-2 bg-slate-900/50 border border-slate-800 rounded-xl p-4 flex flex-col">
