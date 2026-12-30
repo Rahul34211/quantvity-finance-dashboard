@@ -24,7 +24,7 @@ function generateDeepReport(metrics = {}, marketData = {}) {
 
     const read = key => {
         const value = r[key];
-        return value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null;
+        return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) ? Number(value) : null;
     };
     const first = (...keys) => {
         for (const key of keys) {
@@ -40,7 +40,7 @@ function generateDeepReport(metrics = {}, marketData = {}) {
         { id: 4, key: 'interestCoverage', name: 'Interest Coverage', value: read('interestCoverage'), unit: 'x', threshold: '>4x', thresholds: [1, 2, 3, 5, 10] },
         { id: 5, key: 'roe', name: 'Return on Equity', value: read('roe'), unit: '%', threshold: '>20%', thresholds: [5, 10, 15, 20, 25] },
         { id: 6, key: 'currentRatio', name: 'Current Ratio', value: read('currentRatio'), unit: 'x', threshold: '>1.5x', thresholds: [0.5, 1, 1.2, 1.5, 2] },
-        { id: 7, key: 'peVsIndustry', name: 'P/E vs Industry', value: read('peRatio') !== null && read('industryPE') !== null && read('industryPE') > 0 ? ((read('peRatio') - read('industryPE')) / read('industryPE')) * 100 : null, unit: '%', threshold: 'Below industry', rawValue: read('peRatio'), thresholds: [-50, -20, 0, 20, 50], inverse: true },
+        { id: 7, key: 'peVsIndustry', name: 'P/E vs Industry', value: read('peRatio') !== null && read('industryPE') !== null && read('industryPE') > 0 ? ((read('peRatio') - read('industryPE')) / read('industryPE')) * 100 : null, unit: '%', threshold: 'Below industry', rawValue: read('peRatio'), thresholds: [50, 20, 0, -20, -50], inverse: true },
         { id: 8, key: 'peg', name: 'PEG Ratio (approx.)', value: read('peRatio') !== null && first('profitCAGR5Y', 'profitCAGR10Y') > 0 ? read('peRatio') / first('profitCAGR5Y', 'profitCAGR10Y') : null, unit: 'x', threshold: '<1.2x', thresholds: [3, 2, 1.5, 1, 0.5], inverse: true },
         { id: 9, key: 'priceToBook', name: 'Price to Book', value: read('priceToBook'), unit: 'x', threshold: '<3x', thresholds: [10, 5, 3, 2, 1], inverse: true },
         { id: 10, key: 'marginOfSafety', name: 'DCF Intrinsic Value / Margin of Safety', value: null, unit: '', threshold: 'DCF not implemented' },
