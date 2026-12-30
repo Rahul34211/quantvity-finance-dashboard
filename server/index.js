@@ -1248,6 +1248,20 @@ app.post('/api/bulk-analyze', async (req, res) => {
     }
 });
 
+// The prototype portfolio and alert APIs have no authenticated user identity.
+// Disable them in production until OIDC/JWT validation, owner checks and durable
+// user-scoped storage are deployed. Local development remains available.
+if (process.env.NODE_ENV === 'production') {
+    app.use('/api/portfolio', (req, res) => res.status(503).json({
+        dataStatus: 'DISABLED_PENDING_AUTH',
+        warning: 'Portfolio access is disabled in production until authenticated user ownership and persistent storage are implemented.'
+    }));
+    app.use('/api/alerts', (req, res) => res.status(503).json({
+        dataStatus: 'DISABLED_PENDING_AUTH',
+        warning: 'Alerts are disabled in production until authenticated user ownership and persistent notification storage are implemented.'
+    }));
+}
+
 // =====================================================
 // ALERTS (in-memory for now)
 // =====================================================
