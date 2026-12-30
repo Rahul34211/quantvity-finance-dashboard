@@ -942,7 +942,11 @@ app.get('/api/smart-money/insider-trades', (req, res) => {
 });
 
 app.get('/api/smart-money/hedge-funds', (req, res) => {
-    res.json(getHedgeFundHoldings());
+    res.status(503).json({
+        holdings: [],
+        dataStatus: 'UNAVAILABLE',
+        warning: 'Current institutional holdings require official dated filings or factsheets. Static example holdings are not returned.'
+    });
 });
 
 app.get('/api/smart-money/signals/:symbol', async (req, res) => {
