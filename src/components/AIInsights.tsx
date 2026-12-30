@@ -9,8 +9,9 @@ interface AIInsightsProps {
 }
 
 interface StrategyResult {
-    score: number;
+    score: number | null;
     recommendation: string;
+    available?: boolean;
     topReason?: string;
     topSignal?: string;
     esg?: { rating: string; label: string };
@@ -23,10 +24,6 @@ interface MasterAnalysisResponse {
         recommendation: string;
         confidence: string;
         keyInsights: string[];
-        priceTarget?: {
-            target: number;
-            upside: string;
-        };
         riskLevel?: string;
     };
     detailedAnalysis: {
@@ -35,7 +32,6 @@ interface MasterAnalysisResponse {
         peterLynch: StrategyResult;
         quant: StrategyResult;
         blackrock: StrategyResult;
-        innovation: StrategyResult;
     };
 }
 
@@ -67,7 +63,7 @@ export function AIInsights({ stock }: AIInsightsProps) {
             <div className="h-64 flex flex-col items-center justify-center space-y-3 animate-pulse">
                 <RefreshCw className="w-8 h-8 text-accent animate-spin" />
                 <span className="text-sm text-muted">Running Deep Analysis Models...</span>
-                <div className="text-xs text-slate-500">Fetching 10Y Fundamentals, PE, & Algo Signals</div>
+                <div className="text-xs text-slate-500">Checking verified fundamentals and historical price data</div>
             </div>
         );
     }
@@ -89,7 +85,8 @@ export function AIInsights({ stock }: AIInsightsProps) {
 
     const { consensus, detailedAnalysis } = data;
 
-    const getScoreColor = (score: number) => {
+    const getScoreColor = (score: number | null) => {
+        if (score === null) return 'text-slate-500';
         if (score >= 75) return "text-success";
         if (score >= 60) return "text-blue-400";
         if (score <= 40) return "text-danger";
@@ -107,8 +104,7 @@ export function AIInsights({ stock }: AIInsightsProps) {
         { id: 'rj', name: 'R. Jhunjhunwala', icon: TrendingUp, data: detailedAnalysis.jhunjhunwala, desc: 'Growth (GARP)' },
         { id: 'peterlynch', name: 'Peter Lynch', icon: TrendingUp, data: detailedAnalysis.peterLynch, desc: 'Fast Growers & PEG' },
         { id: 'quant', name: 'Quant Algo', icon: Brain, data: detailedAnalysis.quant, desc: 'Technical & Momentum' },
-        { id: 'blackrock', name: 'BlackRock Inst.', icon: BarChart3, data: detailedAnalysis.blackrock, desc: 'Factor & ESG' },
-        { id: 'innovation', name: 'Innovation', icon: Zap, data: detailedAnalysis.innovation, desc: 'Disruptive Tech' },
+        { id: 'blackrock', name: 'Institutional Factor Proxy', icon: BarChart3, data: detailedAnalysis.blackrock, desc: 'Heuristic factor model' },
     ];
 
     return (
@@ -118,7 +114,7 @@ export function AIInsights({ stock }: AIInsightsProps) {
             <div className="p-4 bg-surface/50 rounded-xl border border-slate-700/50 relative overflow-hidden text-center">
                 <div className="absolute inset-0 bg-gradient-to-br from-primary/10 to-transparent pointer-events-none" />
 
-                <h2 className="text-xs text-muted uppercase tracking-widest mb-4">Master Consensus Score</h2>
+                <h2 className="text-xs text-muted uppercase tracking-widest mb-4">Model Consensus Score (not a win probability)</h2>
 
                 <div className="relative inline-flex items-center justify-center mb-4">
                     <svg className="w-32 h-32 transform -rotate-90">
@@ -127,7 +123,7 @@ export function AIInsights({ stock }: AIInsightsProps) {
                             className={clsx("transition-all duration-1000 ease-out", getScoreColor(consensus.masterScore))}
                             strokeWidth="10"
                             strokeDasharray={351.8}
-                            strokeDashoffset={351.8 - (351.8 * consensus.masterScore) / 100}
+                            strokeDashoffset={351.8 - (351.8 * (consensus.masterScore ?? 0)) / 100}
                             strokeLinecap="round"
                             stroke="currentColor"
                             fill="transparent"
@@ -135,28 +131,14 @@ export function AIInsights({ stock }: AIInsightsProps) {
                         />
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                        <span className="text-4xl font-black tracking-tighter text-white">{consensus.masterScore}</span>
+                        <span className="text-4xl font-black tracking-tighter text-white">{consensus.masterScore ?? 'N/A'}</span>
                         <span className={clsx("text-xs font-bold px-2 py-0.5 rounded mt-1", getRecColor(consensus.recommendation))}>
                             {consensus.recommendation}
                         </span>
                     </div>
                 </div>
 
-                {consensus.priceTarget && (
-                    <div className="flex items-center justify-center gap-4 text-xs bg-slate-800/50 p-2 rounded-lg mx-auto max-w-[80%]">
-                        <div className="flex items-center gap-1.5">
-                            <Target className="w-3 h-3 text-accent" />
-                            <span className="text-muted">Target:</span>
-                            <span className="font-mono font-bold text-white">₹{consensus.priceTarget.target}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                            <TrendingUp className={clsx("w-3 h-3", parseFloat(consensus.priceTarget.upside) > 0 ? "text-success" : "text-danger")} />
-                            <span className={parseFloat(consensus.priceTarget.upside) > 0 ? "text-success" : "text-danger"}>
-                                {consensus.priceTarget.upside} Upside
-                            </span>
-                        </div>
-                    </div>
-                )}
+                <p className="text-[10px] text-slate-500">No price target is shown until a forecast model passes out-of-sample validation.</p>
             </div>
 
             {/* KEY INSIGHTS */}
@@ -201,10 +183,10 @@ export function AIInsights({ stock }: AIInsightsProps) {
 
                             <div className="text-right min-w-[60px]">
                                 <div className={clsx("text-lg font-black leading-none", getScoreColor(strat.data.score))}>
-                                    {strat.data.score}
+                                    {strat.data.score ?? 'N/A'}
                                 </div>
                                 <div className="text-[9px] text-muted font-medium mt-0.5 uppercase">
-                                    {strat.data.recommendation}
+                                    {strat.data.recommendation || 'UNAVAILABLE'}
                                 </div>
                             </div>
                         </div>
@@ -214,7 +196,7 @@ export function AIInsights({ stock }: AIInsightsProps) {
 
             {/* META INFO */}
             <div className="text-[10px] text-slate-600 text-center pt-2 pb-4">
-                Analysis powered by Quantvity AI v2.0 • Data from Screener.in & Yahoo Finance
+                Research signals only. Model scores are heuristic, not probabilities or guaranteed returns.
             </div>
         </div>
     );
