@@ -388,16 +388,21 @@ app.get('/api/health', (req, res) => {
 app.get('/api/stock/:symbol', async (req, res) => {
     try {
         const quote = await fetchStockWithCoalescing(req.params.symbol);
-        if (quote) {
-            return res.json(quote);
+        if (!quote || !Number.isFinite(quote.regularMarketPrice) || quote.regularMarketPrice <= 0) {
+            return res.status(503).json({
+                error: 'Verified market quote is temporarily unavailable.',
+                dataStatus: 'UNAVAILABLE'
+            });
         }
-        res.json(buildFallbackQuote(req.params.symbol));
+        res.json({ ...quote, dataStatus: 'LIVE_OR_PROVIDER_CACHED' });
     } catch (error) {
-        console.warn(`Using fallback quote for ${req.params.symbol}: ${error.message}`);
-        res.json(buildFallbackQuote(req.params.symbol));
+        console.warn(`Quote unavailable for ${req.params.symbol}: ${error.message}`);
+        res.status(503).json({
+            error: 'Verified market quote is temporarily unavailable.',
+            dataStatus: 'UNAVAILABLE'
+        });
     }
 });
-
 // Get Historical Data for Charts
 app.get('/api/stock/:symbol/history', async (req, res) => {
     try {
@@ -431,60 +436,17 @@ app.get('/api/stock/:symbol/history', async (req, res) => {
 
         try {
             const chartData = await fetchYahooChartHistory(symbol, range, interval);
+            if (!Array.isArray(chartData) || chartData.length === 0) {
+                return res.status(503).json({ error: 'Verified historical market data is unavailable.', dataStatus: 'UNAVAILABLE' });
+            }
             res.json(chartData);
         } catch (yahooError) {
-            recordYahooError(yahooError);
-            console.warn(`[History API] Yahoo v8 failed for ${symbol}: ${yahooError.message}. Using synthetic fallback.`);
-
-            // Fetch live price to anchor the history
-            let anchorPrice = 1000 + Math.random() * 2000;
-            try {
-                const liveQuote = await fetchStockWithCoalescing(symbol);
-                if (liveQuote && liveQuote.regularMarketPrice) {
-                    anchorPrice = liveQuote.regularMarketPrice;
-                }
-            } catch (e) {
-                console.warn('Failed to fetch anchor price for history:', e.message);
-            }
-
-            // Generate synthetic data points backwards from today
-            const points = [];
-            let currentPrice = anchorPrice; // We'll normalize to this later, but let's start generating
-
-            // Generate a random walk first
-            let walkPrice = 1000;
-            const walkPoints = [];
-            const now = new Date();
-            const days = range === '1y' ? 250 : range === '1mo' ? 22 : 100;
-
-            for (let i = days; i >= 0; i--) {
-                const date = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-                const volatility = (Math.random() - 0.5) * 0.03; // Slightly higher volatility
-                walkPrice = walkPrice * (1 + volatility);
-
-                walkPoints.push({
-                    time: date.toISOString().split('T')[0],
-                    rawPrice: walkPrice
-                });
-            }
-
-            // Normalize so the LAST point equals anchorPrice
-            const lastWalkPrice = walkPoints[walkPoints.length - 1].rawPrice;
-            const scale = anchorPrice / lastWalkPrice;
-
-            const finalPoints = walkPoints.map(p => {
-                const adjustedPrice = p.rawPrice * scale;
-                return {
-                    time: p.time,
-                    open: adjustedPrice * (1 - 0.005),
-                    high: adjustedPrice * (1 + 0.01),
-                    low: adjustedPrice * (1 - 0.01),
-                    close: adjustedPrice,
-                    volume: Math.floor(Math.random() * 1000000)
-                };
+            console.warn(`[History API] Historical provider failed for ${symbol}: ${yahooError.message}`);
+            res.status(503).json({
+                error: 'Verified historical market data is temporarily unavailable. No synthetic price history was generated.',
+                dataStatus: 'UNAVAILABLE',
+                symbol
             });
-
-            res.json(finalPoints);
         }
     } catch (error) {
         console.error(`Error in history handler for ${req.params.symbol}:`, error.message);
@@ -494,42 +456,12 @@ app.get('/api/stock/:symbol/history', async (req, res) => {
 
 // Get Earnings Surprise Data
 app.get('/api/stock/:symbol/earnings', async (req, res) => {
-    try {
-        const symbol = req.params.symbol;
-
-        // In a real app, this would come from a financial API
-        // Here we'll simulate based on known tickers or random for others
-        const earningsHistory = [
-            { quarter: 'Q3 2024', estimate: 12.5, actual: 13.2, surprise: 5.6 },
-            { quarter: 'Q2 2024', estimate: 11.2, actual: 10.8, surprise: -3.57 },
-            { quarter: 'Q1 2024', estimate: 10.5, actual: 11.8, surprise: 12.38 },
-            { quarter: 'Q4 2023', estimate: 9.8, actual: 10.2, surprise: 4.08 },
-            { quarter: 'Q3 2023', estimate: 9.2, actual: 9.5, surprise: 3.26 },
-            { quarter: 'Q2 2023', estimate: 8.5, actual: 8.9, surprise: 4.71 }
-        ];
-
-        // Randomly adjust slightly based on symbol to avoid same data for everyone
-        const seed = symbol.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-        const adjustedHistory = earningsHistory.map((item, i) => {
-            const noise = ((seed + i) % 10) / 5 - 1; // -1 to 1
-            const actual = parseFloat((item.actual + noise).toFixed(2));
-            const estimate = parseFloat((item.estimate + noise / 2).toFixed(2));
-            const surprise = parseFloat(((actual - estimate) / estimate * 100).toFixed(2));
-            return {
-                ...item,
-                actual,
-                estimate,
-                surprise
-            };
-        });
-
-        res.json({
-            symbol,
-            history: adjustedHistory
-        });
-    } catch (error) {
-        res.status(500).json({ error: error.message });
-    }
+    res.status(503).json({
+        symbol: req.params.symbol,
+        history: [],
+        dataStatus: 'UNAVAILABLE',
+        error: 'An earnings estimates/actuals provider is not connected. Historical demo values are intentionally not returned.'
+    });
 });
 
 // Screener Endpoint
