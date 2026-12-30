@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Bitcoin, TrendingUp, TrendingDown, RefreshCw, Wallet, Activity, Zap, Coins } from 'lucide-react';
+import { Bitcoin, RefreshCw, Zap, Coins } from 'lucide-react';
 import { clsx } from 'clsx';
 import { useMarketData } from '../context/MarketDataContext';
 import { getCryptoData, getCommoditiesData } from '../services/apiService';
@@ -10,7 +10,7 @@ interface AssetData {
     price: number;
     priceDisplay: string;
     change24h: number;
-    changePercent24h: number; // Percent
+    changePercent24h: number | null; // Percent
     type: 'CRYPTO' | 'COMMODITY';
     chartColor: string;
     // New Fields
@@ -21,29 +21,12 @@ interface AssetData {
     fiftyDayAvg?: number;
 }
 
-const USD_TO_INR = 84.45;
 
-interface WhaleActivity {
-    type: 'BUY' | 'SELL';
-    amount: string;
-    value: string;
-    time: string;
-    exchange: string;
-}
-
-interface Analysis {
-    signal: 'STRONG BUY' | 'BUY' | 'HOLD' | 'SELL' | 'STRONG SELL';
-    confidence: number;
-    fearGreedIndex: number;
-    sentiment: string;
-    whaleActivity: WhaleActivity[];
-}
 
 export function CryptoAnalysisPanel() {
     const { selectedSymbol } = useMarketData();
     const [assets, setAssets] = useState<AssetData[]>([]);
-    const [selectedAsset, setSelectedAsset] = useState<string>('BTCUSD');
-    const [analysis, setAnalysis] = useState<Analysis | null>(null);
+    const [selectedAsset, setSelectedAsset] = useState<string>('');
     const [loading, setLoading] = useState(true);
 
     // Sync from global context
@@ -57,70 +40,58 @@ export function CryptoAnalysisPanel() {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [cryptoData, commData] = await Promise.all([
+            const [cryptoResult, commodityResult] = await Promise.allSettled([
                 getCryptoData(),
                 getCommoditiesData()
-            ]) as any[];
+            ]);
+            const cryptoPayload = cryptoResult.status === 'fulfilled' ? cryptoResult.value as any : null;
+            const commodityPayload = commodityResult.status === 'fulfilled' ? commodityResult.value as any : null;
+            const cryptoRows = Array.isArray(cryptoPayload) ? cryptoPayload : (Array.isArray(cryptoPayload?.data) ? cryptoPayload.data : []);
+            const commodityRows = Array.isArray(commodityPayload) ? commodityPayload : (Array.isArray(commodityPayload?.data) ? commodityPayload.data : []);
+            const merged: AssetData[] = [];
 
-            let merged: AssetData[] = [];
-
-            // Process Crypto
-            if (Array.isArray(cryptoData) && cryptoData.length > 0) {
-                merged = merged.concat(cryptoData.map((c: any) => ({
-                    symbol: c.symbol, // e.g. BTCUSD
-                    name: c.name,
-                    price: c.priceINR || (c.price * (c.usdInrRate || 84.45)), // Use backend INR or fallback
-                    priceDisplay: (c.priceINR || (c.price * 84.45)).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }),
-                    change24h: (c.change || 0) * (c.usdInrRate || 84.45),
-                    changePercent24h: c.changePercent || 0,
+            cryptoRows.forEach((item: any) => {
+                const priceINR = Number(item?.priceINR);
+                if (!item?.symbol || !Number.isFinite(priceINR) || priceINR <= 0) return;
+                const changePercent = Number.isFinite(Number(item.changePercent)) ? Number(item.changePercent) : null;
+                merged.push({
+                    symbol: String(item.symbol),
+                    name: String(item.name || item.symbol),
+                    price: priceINR,
+                    priceDisplay: priceINR.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }),
+                    change24h: changePercent === null ? 0 : priceINR * changePercent / 100,
+                    changePercent24h: changePercent,
                     type: 'CRYPTO',
                     chartColor: 'amber',
-                    dayHigh: c.dayHigh ? c.dayHigh * (c.usdInrRate || 84.45) : undefined,
-                    dayLow: c.dayLow ? c.dayLow * (c.usdInrRate || 84.45) : undefined,
-                    volume: c.volume,
-                    avgVolume: c.avgVolume,
-                    fiftyDayAvg: c.fiftyDayAvg ? c.fiftyDayAvg * (c.usdInrRate || 84.45) : undefined
-                })));
-            } else {
-                // Fallback Crypto
-                const btcUSD = 99500;
-                const fallbackRate = 84.45;
-                merged.push(
-                    { symbol: 'BTCUSD', name: 'Bitcoin', price: btcUSD * fallbackRate, priceDisplay: (btcUSD * fallbackRate).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }), change24h: 1850 * fallbackRate, changePercent24h: 1.89, type: 'CRYPTO', chartColor: 'amber', fiftyDayAvg: btcUSD * 0.95 * fallbackRate },
-                    { symbol: 'ETHUSD', name: 'Ethereum', price: 3850 * fallbackRate, priceDisplay: (3850 * fallbackRate).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }), change24h: 75 * fallbackRate, changePercent24h: 1.99, type: 'CRYPTO', chartColor: 'blue' }
-                );
-            }
+                    volume: Number.isFinite(Number(item.volume)) ? Number(item.volume) : undefined
+                });
+            });
 
-            // Process Commodities
-            if (Array.isArray(commData)) {
-                merged = merged.concat(commData.map((c: any) => ({
-                    symbol: c.symbol,
-                    name: c.name,
-                    price: c.priceINR || (c.price * 84.45),
-                    priceDisplay: (c.priceINR || (c.price * 84.45)).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }),
-                    change24h: (c.change || 0) * 84.45,
-                    changePercent24h: c.changePercent || 0,
+            commodityRows.forEach((item: any) => {
+                const priceINR = Number(item?.priceINR);
+                // Do not convert USD commodity quotes with an assumed FX rate.
+                if (!item?.symbol || !Number.isFinite(priceINR) || priceINR <= 0) return;
+                const changePercent = Number.isFinite(Number(item.changePercent)) ? Number(item.changePercent) : null;
+                merged.push({
+                    symbol: String(item.symbol),
+                    name: String(item.name || item.symbol),
+                    price: priceINR,
+                    priceDisplay: priceINR.toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }),
+                    change24h: changePercent === null ? 0 : priceINR * changePercent / 100,
+                    changePercent24h: changePercent,
                     type: 'COMMODITY',
                     chartColor: 'yellow',
-                    dayHigh: c.dayHigh ? c.dayHigh * 84.45 : undefined,
-                    dayLow: c.dayLow ? c.dayLow * 84.45 : undefined,
-                    fiftyDayAvg: c.fiftyDayAvg ? c.fiftyDayAvg * 84.45 : undefined
-                })));
-            }
+                    dayHigh: Number.isFinite(Number(item.dayHigh)) ? Number(item.dayHigh) : undefined,
+                    dayLow: Number.isFinite(Number(item.dayLow)) ? Number(item.dayLow) : undefined
+                });
+            });
 
             setAssets(merged);
-            // Verify and ensure DOGE is there if fetch failed to provide it
-            if (!merged.find(a => a.name === 'Dogecoin')) {
-                setAssets(prev => [...prev, { symbol: 'DOGE', name: 'Dogecoin', price: 0.42 * USD_TO_INR, priceDisplay: (0.42 * USD_TO_INR).toLocaleString('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 }), change24h: 0.02 * USD_TO_INR, changePercent24h: 4.8, type: 'CRYPTO', chartColor: 'yellow' }]);
-            }
-
+            setSelectedAsset(current => merged.some(asset => asset.symbol === current) ? current : (merged[0]?.symbol || ''));
         } catch (error) {
-            console.error('Error fetching assets:', error);
-            // Minimal Fallback
-            const fallbackINR: AssetData[] = [
-                { symbol: 'BTCUSD', name: 'Bitcoin', price: 99500 * USD_TO_INR, priceDisplay: (99500 * USD_TO_INR).toLocaleString('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }), change24h: 1850 * USD_TO_INR, changePercent24h: 1.89, type: 'CRYPTO', chartColor: 'amber' },
-            ];
-            setAssets(fallbackINR);
+            console.error('Error fetching verified asset data:', error);
+            setAssets([]);
+            setSelectedAsset('');
         } finally {
             setLoading(false);
         }
@@ -132,90 +103,6 @@ export function CryptoAnalysisPanel() {
         return () => clearInterval(interval);
     }, []);
 
-    // Re-run analysis when asset changes
-    useEffect(() => {
-        if (!loading && assets.length > 0) calculateAnalysis();
-    }, [selectedAsset, assets]);
-
-    const calculateAnalysis = () => {
-        const asset = assets.find(a => a.symbol === selectedAsset);
-        if (!asset) return;
-
-        // 1. DETERMINISTIC SENTIMENT
-        // Base score on price relation to 50 Day Moving Average (Trend)
-        let baseScore = 50;
-
-        if (asset.fiftyDayAvg) {
-            if (asset.price > asset.fiftyDayAvg * 1.05) baseScore += 20; // Strong Uptrend
-            else if (asset.price > asset.fiftyDayAvg) baseScore += 10; // Uptrend
-            else if (asset.price < asset.fiftyDayAvg * 0.95) baseScore -= 20; // Strong Downtrend
-            else baseScore -= 10;
-        }
-
-        // Add momentum component (daily change)
-        if (asset.changePercent24h > 5) baseScore += 15;
-        else if (asset.changePercent24h > 1) baseScore += 5;
-        else if (asset.changePercent24h < -5) baseScore -= 15;
-        else if (asset.changePercent24h < -1) baseScore -= 5;
-
-        // Clamp 0-100
-        const fearGreed = Math.max(10, Math.min(95, baseScore));
-
-        // 2. WHALE DETECTION
-        // Trigger if current volume is significantly higher than average
-        const isWhaleActive = asset.volume && asset.avgVolume && (asset.volume > asset.avgVolume * 1.5 || asset.volume > 100000000);
-        const whaleActivity: WhaleActivity[] = [];
-
-        if (isWhaleActive) {
-            const side = asset.changePercent24h > 0 ? 'BUY' : 'SELL';
-            // Generate deterministic-looking mock trade
-            whaleActivity.push({
-                type: side,
-                amount: `${Math.floor(asset.price / 1000)} Units`, // Approximate scale
-                value: 'High Volume Alert',
-                time: 'Recent',
-                exchange: 'Aggregate'
-            });
-        }
-
-        // Add at least one "Smart Money" flow based on trend
-        whaleActivity.push({
-            type: asset.changePercent24h > 0 ? 'BUY' : 'SELL',
-            amount: 'Inst. Flow',
-            value: asset.changePercent24h > 0 ? 'Net Inflow' : 'Net Outflow',
-            time: '1h avg',
-            exchange: 'Global'
-        });
-
-        // 3. SIGNAL
-        let signal: Analysis['signal'] = 'HOLD';
-        if (fearGreed > 80) signal = 'STRONG BUY';
-        else if (fearGreed > 60) signal = 'BUY';
-        else if (fearGreed < 20) signal = 'STRONG SELL';
-        else if (fearGreed < 40) signal = 'SELL';
-
-        setAnalysis({
-            signal,
-            confidence: 75 + Math.floor(Math.abs(asset.changePercent24h) * 2), // Confidence scales with momentum
-            fearGreedIndex: Math.floor(fearGreed),
-            sentiment: fearGreed > 75 ? 'Extreme Greed' : fearGreed > 55 ? 'Greed' : fearGreed < 25 ? 'Extreme Fear' : fearGreed < 45 ? 'Fear' : 'Neutral',
-            whaleActivity
-        });
-    };
-
-    const getSignalColor = (signal: string) => {
-        if (signal.includes('BUY')) return 'text-emerald-400';
-        if (signal.includes('SELL')) return 'text-rose-400';
-        return 'text-amber-400';
-    };
-
-    const getSignalBg = (signal: string) => {
-        if (signal.includes('BUY')) return 'bg-emerald-500/10 border-emerald-500/30';
-        if (signal.includes('SELL')) return 'bg-rose-500/10 border-rose-500/30';
-        return 'bg-amber-500/10 border-amber-500/30';
-    };
-
-    const activeData = assets.find(a => a.symbol === selectedAsset) || assets[0];
 
     return (
         <div className="h-full flex flex-col bg-slate-900/50 rounded-lg border border-slate-700/50 backdrop-blur-sm">
@@ -271,104 +158,42 @@ export function CryptoAnalysisPanel() {
                 ))}
             </div>
 
-            {/* Analysis Section */}
-            <div className="flex-1 overflow-auto p-4 space-y-4">
-                {analysis && activeData && (
-                    <div className="max-w-4xl mx-auto space-y-4">
-
-                        {/* Hero Signal Card */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                            <div className={clsx("p-6 rounded-xl border-2 flex flex-col justify-center items-center text-center relative overflow-hidden", getSignalBg(analysis.signal))}>
-                                <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent pointer-events-none" />
-                                <h3 className="text-lg font-medium text-slate-400 mb-2">AI Recommendation</h3>
-                                <div className={clsx("text-4xl font-black mb-2 tracking-wider", getSignalColor(analysis.signal))}>
-                                    {analysis.signal}
-                                </div>
-                                <div className="text-sm opacity-80 text-slate-300">
-                                    Trend Confidence: <span className="font-bold text-white">{analysis.confidence}%</span>
-                                </div>
-                            </div>
-
-                            <div className="bg-slate-800/40 rounded-xl border border-slate-700/50 p-6 flex flex-col justify-center">
-                                <div className="flex items-center justify-between mb-4">
-                                    <h3 className="text-sm font-bold text-slate-400">Market Sentiment</h3>
-                                    <Activity className={clsx("w-5 h-5", analysis.fearGreedIndex > 50 ? 'text-emerald-400' : 'text-rose-400')} />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <div className="flex justify-between items-end">
-                                        <span className="text-2xl font-bold text-white">{analysis.fearGreedIndex}</span>
-                                        <span className={clsx("text-sm font-medium px-2 py-0.5 rounded",
-                                            analysis.fearGreedIndex > 75 ? 'bg-emerald-500/20 text-emerald-400' :
-                                                analysis.fearGreedIndex > 45 ? 'bg-amber-500/20 text-amber-400' : 'bg-rose-500/20 text-rose-400'
-                                        )}>
-                                            {analysis.sentiment}
-                                        </span>
-                                    </div>
-                                    <div className="h-2 bg-slate-700 rounded-full overflow-hidden">
-                                        <div
-                                            className={clsx("h-full transition-all duration-1000",
-                                                analysis.fearGreedIndex > 55 ? 'bg-emerald-500' : 'bg-rose-500'
-                                            )}
-                                            style={{ width: `${analysis.fearGreedIndex}%` }}
-                                        />
-                                    </div>
-                                </div>
-                            </div>
+            {/* Signal status: history, IV, and verified flow data are not connected. */}
+            <div className="flex-1 overflow-auto p-4">
+                {assets.length === 0 ? (
+                    <div className="max-w-xl mx-auto mt-10 rounded-xl border border-amber-500/30 bg-amber-500/10 p-5 text-center">
+                        <h3 className="text-sm font-bold text-amber-300">Verified market data unavailable</h3>
+                        <p className="mt-2 text-xs text-slate-400">
+                            No current provider quotes with an INR conversion rate were returned. The dashboard will not insert placeholder coin prices, market sentiment, whale activity or BUY/SELL signals.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="max-w-4xl mx-auto rounded-xl border border-slate-700/50 bg-slate-800/30 p-5 space-y-3">
+                        <div className="text-sm font-bold text-slate-200">Market data loaded</div>
+                        <div className="text-xs text-slate-400">
+                            The list contains provider quotes. This screen does not yet have a verified historical indicator model, derivatives flow feed, exchange-level whale trades or a validated crypto sentiment index.
                         </div>
-
-                        {/* Pivot Points & Levels */}
-                        {activeData.dayHigh && activeData.dayLow && (
-                            <div className="bg-slate-800/30 rounded-xl border border-slate-700/50 p-4">
-                                <div className="text-xs text-slate-400 mb-2 uppercase tracking-wider">Intraday Levels</div>
-                                <div className="grid grid-cols-3 gap-2 text-center">
-                                    <div className="bg-slate-900/40 p-2 rounded">
-                                        <div className="text-[10px] text-rose-400">Resistance (Day High)</div>
-                                        <div className="font-mono text-sm">₹{activeData.dayHigh.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
-                                    </div>
-                                    <div className="bg-slate-900/40 p-2 rounded border border-amber-500/20">
-                                        <div className="text-[10px] text-amber-400">Current</div>
-                                        <div className="font-mono text-sm text-white">₹{activeData.price.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
-                                    </div>
-                                    <div className="bg-slate-900/40 p-2 rounded">
-                                        <div className="text-[10px] text-emerald-400">Support (Day Low)</div>
-                                        <div className="font-mono text-sm">₹{activeData.dayLow.toLocaleString('en-IN', { maximumFractionDigits: 0 })}</div>
+                        <div className="text-xs font-bold text-amber-300">
+                            BUY / SELL recommendation: unavailable. No trade signal is generated from a single daily percentage change.
+                        </div>
+                        {assets.filter(asset => asset.symbol === selectedAsset).map(asset => (
+                            <div key={asset.symbol} className="grid grid-cols-2 gap-3 border-t border-slate-700/50 pt-3">
+                                <div>
+                                    <div className="text-[10px] text-slate-500 uppercase">Selected asset</div>
+                                    <div className="text-sm font-bold text-white">{asset.name} ({asset.symbol})</div>
+                                </div>
+                                <div>
+                                    <div className="text-[10px] text-slate-500 uppercase">Provider price</div>
+                                    <div className="text-sm font-mono text-white">{asset.priceDisplay}</div>
+                                </div>
+                                <div>
+                                    <div className="text-[10px] text-slate-500 uppercase">24h change</div>
+                                    <div className={clsx("text-sm font-mono", (asset.changePercent24h ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+                                        {asset.changePercent24h === null ? 'N/A' : `${asset.changePercent24h > 0 ? '+' : ''}${asset.changePercent24h.toFixed(2)}%`}
                                     </div>
                                 </div>
-                                {(activeData.fiftyDayAvg) && (
-                                    <div className="mt-2 text-[10px] text-center text-slate-500">
-                                        Trading {activeData.price > activeData.fiftyDayAvg ? 'ABOVE' : 'BELOW'} 50-Day Avg (₹{activeData.fiftyDayAvg.toLocaleString('en-IN', { maximumFractionDigits: 0 })})
-                                    </div>
-                                )}
                             </div>
-                        )}
-
-                        {/* Recent Large Transactions (Whale) */}
-                        <div className="bg-slate-800/30 rounded-xl border border-slate-700/50 p-4">
-                            <h3 className="text-sm font-bold text-slate-400 mb-4 flex items-center gap-2">
-                                <Wallet className="w-4 h-4 text-blue-400" />
-                                Institutional & Whale Activity
-                            </h3>
-                            <div className="space-y-2">
-                                {analysis.whaleActivity.map((w, i) => (
-                                    <div key={i} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-slate-900/40 rounded-lg hover:bg-slate-800/60 transition-colors">
-                                        <div className="flex items-center gap-3">
-                                            {w.type === 'BUY' ? <TrendingUp className="text-emerald-500 w-4 h-4" /> : <TrendingDown className="text-rose-500 w-4 h-4" />}
-                                            <span className={clsx("font-bold text-sm", w.type === 'BUY' ? 'text-emerald-500' : 'text-rose-500')}>{w.type}</span>
-                                            <span className="font-mono text-sm text-slate-200">{w.amount}</span>
-                                        </div>
-                                        <div className="flex items-center gap-4 text-xs text-slate-500 mt-2 sm:mt-0">
-                                            <span className="font-mono bg-slate-800 px-2 py-1 rounded border border-slate-700">{w.value}</span>
-                                            <span>{w.exchange}</span>
-                                        </div>
-                                    </div>
-                                ))}
-                                {analysis.whaleActivity.length === 0 && (
-                                    <div className="text-center text-xs text-slate-600 py-2">No significant whale movement detected recently.</div>
-                                )}
-                            </div>
-                        </div>
-
+                        ))}
                     </div>
                 )}
             </div>
@@ -377,10 +202,10 @@ export function CryptoAnalysisPanel() {
             <div className="px-4 py-2 border-t border-slate-700/50 text-[10px] text-slate-500 flex items-center justify-between bg-slate-900/20">
                 <span className="flex items-center gap-1">
                     <Zap className="w-3 h-3 text-amber-400" />
-                    {loading ? 'Live updating...' : 'Real-time data active'}
+                    {loading ? 'Refreshing provider quotes...' : assets.length > 0 ? 'Provider quote data loaded' : 'Provider data unavailable'}
                 </span>
                 <span>
-                    {selectedAsset} Analysis • Source: Quantvity AI
+                    {selectedAsset || 'No asset selected'} • Directional model unavailable
                 </span>
             </div>
         </div>
