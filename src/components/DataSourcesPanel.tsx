@@ -1,13 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
-    Activity, AlertTriangle, CheckCircle2, ClipboardList, Database,
-    FileSpreadsheet, RefreshCw, Search, ShieldCheck, Upload, XCircle
+    Activity, AlertTriangle, CheckCircle2, Database,
+    FileSpreadsheet, RefreshCw, ShieldCheck, Upload, XCircle
 } from 'lucide-react';
 import {
     getIntegrationStatus, getNseResearchHistory, getNseResearchQuote, getNseResearchTools
 } from '../services/apiService';
 
-type CsvRecord = Record<string, string>;
 interface ScreenerPreviewRow {
     symbol: string;
     exchange: string;
