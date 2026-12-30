@@ -11,12 +11,14 @@ interface Deal {
     quantity: number;
     price: number;
     value?: number; // Calculated or from API
+    simulated?: boolean;
 }
 
 export function DealsPanel() {
     const [activeTab, setActiveTab] = useState<'bulk' | 'insider'>('bulk');
     const [deals, setDeals] = useState<Deal[]>([]);
     const [loading, setLoading] = useState(false);
+    const [dataWarning, setDataWarning] = useState('');
 
     useEffect(() => {
         fetchData();
@@ -24,6 +26,7 @@ export function DealsPanel() {
 
     const fetchData = async () => {
         setLoading(true);
+        setDataWarning('');
         try {
             let rawData: any[] = [];
             if (activeTab === 'bulk') {
@@ -34,6 +37,7 @@ export function DealsPanel() {
                     symbol: d.symbol,
                     clientName: d.clientName || d.client || 'Unknown',
                     type: (d.side || d.type || 'BUY').toUpperCase() as 'BUY' | 'SELL',
+                    simulated: Boolean(d.simulated),
                     quantity: Number(d.quantity) || 0,
                     price: Number(d.price) || 0,
                     value: d.value
@@ -46,6 +50,7 @@ export function DealsPanel() {
                     symbol: d.company || d.symbol || 'N/A',
                     clientName: d.insiderName || d.clientName || 'Unknown',
                     type: (d.transactionType || d.type || 'BUY').toUpperCase() as 'BUY' | 'SELL',
+                    simulated: Boolean(d.simulated),
                     quantity: Number(d.shares || d.quantity) || 0,
                     price: d.value && d.shares ? Number(d.value / d.shares) : 0,
                     value: Number(d.value) || 0
@@ -54,6 +59,7 @@ export function DealsPanel() {
         } catch (error) {
             console.error("Failed to fetch deals", error);
             setDeals([]);
+            setDataWarning('Deal activity provider is unavailable. No live institutional activity is being shown.');
         }
         setLoading(false);
     };
@@ -106,6 +112,11 @@ export function DealsPanel() {
 
             {/* Content with Simple Clean Table */}
             <div className="flex-1 overflow-auto p-4">
+                {(dataWarning || deals.some(deal => deal.simulated)) && (
+                    <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[10px] text-amber-300">
+                        {dataWarning || 'DEMO DATA: displayed bulk-deal and insider transaction records are simulated examples, not verified exchange filings. Do not use them as institutional-flow signals.'}
+                    </div>
+                )}
                 <div className="rounded-lg border border-slate-800 bg-slate-900/40 overflow-hidden">
                     <table className="w-full text-left text-sm text-slate-400">
                         <thead className="bg-slate-800/50 text-xs uppercase font-bold text-slate-300">
@@ -131,7 +142,7 @@ export function DealsPanel() {
                                 <tr key={idx} className="hover:bg-slate-800/30 transition-colors">
                                     <td className="px-4 py-3 font-mono text-xs">{new Date(deal.date).toLocaleDateString()}</td>
                                     <td className="px-4 py-3 font-bold text-slate-200">{deal.symbol}</td>
-                                    <td className="px-4 py-3 text-xs max-w-xs truncate" title={deal.clientName}>{deal.clientName}</td>
+                                    <td className="px-4 py-3 text-xs max-w-xs truncate" title={deal.clientName}>{deal.clientName}{deal.simulated ? ' • DEMO' : ''}</td>
                                     <td className="px-4 py-3 text-right">
                                         <span className={clsx(
                                             "text-[10px] font-bold px-2 py-0.5 rounded border",
