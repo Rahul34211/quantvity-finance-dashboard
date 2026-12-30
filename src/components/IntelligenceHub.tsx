@@ -249,6 +249,11 @@ export const IntelligenceHub = memo(function IntelligenceHub() {
                             <div className="space-y-3">
                                 {fiiDii ? (
                                     <>
+                                        {fiiDii.simulated && (
+                                            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[10px] text-amber-300">
+                                                DEMO DATA ONLY: FII/DII flows below are generated placeholders, not exchange-reported figures. They are excluded from stock signals.
+                                            </div>
+                                        )}
                                         <div className="grid grid-cols-2 gap-2">
                                             <div className={clsx(
                                                 'rounded-lg p-3 border',
@@ -307,10 +312,10 @@ export const IntelligenceHub = memo(function IntelligenceHub() {
                                                     'w-2 h-2 rounded-full',
                                                     fiiDii.sentiment === 'BULLISH' ? 'bg-emerald-400' : fiiDii.sentiment === 'BEARISH' ? 'bg-red-400' : 'bg-yellow-400'
                                                 )} />
-                                                <span className="text-xs font-bold text-white">Market Sentiment: {fiiDii.sentiment || 'NEUTRAL'}</span>
+                                                <span className="text-xs font-bold text-white">Market Sentiment: {fiiDii.simulated ? 'UNAVAILABLE' : (fiiDii.sentiment || 'NEUTRAL')}</span>
                                             </div>
                                             <p className="text-[10px] text-slate-400 leading-relaxed">
-                                                {fiiDii.interpretation || 'Institutional activity indicates mixed market sentiment. Monitor for directional confirmation.'}
+                                                {fiiDii.warning || fiiDii.interpretation || 'Verified institutional activity unavailable.'}
                                             </p>
                                         </div>
                                     </>
