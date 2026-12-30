@@ -14,6 +14,8 @@ const { runBacktest } = require('./backtestService');
 const { generateDeepReport } = require('./services/reportGenerator');
 const { getEconomicCalendar } = require('./services/macroService');
 const { getOptionChain } = require('./services/optionsService');
+const { createNseMcpClient, NSE_ENDPOINTS, getNseResearchPolicy } = require('./integrations/nseMcpClient');
+const { getBseProviderStatus } = require('./integrations/bseProvider');
 
 // Utility for Stock Symbol Mapping (NSE Default)
 function mapSymbol(symbol) {
@@ -334,6 +336,128 @@ async function fetchStockWithCoalescing(symbol) {
 app.get('/api/health', (req, res) => {
     res.json({ status: 'ok', timestamp: new Date(), version: '2.0.0' });
 });
+
+// External provider and MCP integration status. Credentials are never returned.
+app.get('/api/integrations/status', (req, res) => {
+    const nsePolicy = getNseResearchPolicy();
+    const bse = getBseProviderStatus();
+    res.set('Cache-Control', 'no-store');
+    res.json({
+        nse: {
+            provider: 'NSE_OFFICIAL_MCP',
+            endpoints: NSE_ENDPOINTS,
+            ...nsePolicy,
+            restriction: 'Local personal, non-commercial informational research only. Never use these responses in strategy scoring, model training, buy/sell recommendations, public redistribution or commercial products.'
+        },
+        bse,
+        screener: {
+            provider: 'SCREENER_IN',
+            status: 'MANUAL_PREMIUM_CSV_ONLY',
+            message: 'No public developer API is provided. Import a CSV manually from your Screener account for a local in-browser preview. The file is not uploaded or persisted.'
+        }
+    });
+});
+
+// NSE MCP routes are intentionally local-only and read-only. The terms for the
+// public NSE MCP do not permit commercial redistribution, algorithm training,
+// or using its data for investment advice/trading. These routes never feed
+// the Quantvity recommendation or backtesting engines and are disabled in production.
+function requireLocalNseResearch(req, res, next) {
+    const policy = getNseResearchPolicy();
+    if (!policy.enabled) {
+        return res.status(403).json({
+            dataStatus: 'DISABLED_BY_POLICY',
+            error: policy.reason
+        });
+    }
+    res.set('Cache-Control', 'no-store, private');
+    next();
+}
+
+const nseMcp = createNseMcpClient();
+
+app.get('/api/research/nse/tools', requireLocalNseResearch, async (req, res) => {
+    try {
+        const [historical, live] = await Promise.all([
+            nseMcp.listTools('bhavcopy'),
+            nseMcp.listTools('live')
+        ]);
+        const toSummary = value => (value?.tools || []).map(tool => ({
+            name: tool.name,
+            description: tool.description,
+            inputSchema: tool.inputSchema
+        }));
+        res.json({
+            dataStatus: 'CONNECTED',
+            usage: 'PERSONAL_NONCOMMERCIAL_INFORMATIONAL_RESEARCH_ONLY',
+            servers: {
+                bhavcopy: { endpoint: NSE_ENDPOINTS.bhavcopy, tools: toSummary(historical) },
+                live: { endpoint: NSE_ENDPOINTS.live, tools: toSummary(live) }
+            },
+            note: 'Tool discovery only. Retrieved market data is not passed into strategy scoring, backtesting or model training.'
+        });
+    } catch (error) {
+        console.error('NSE MCP tools/list failed:', error.message);
+        res.status(502).json({ dataStatus: 'UNAVAILABLE', error: error.message });
+    }
+});
+
+app.get('/api/research/nse/quote/:symbol', requireLocalNseResearch, async (req, res) => {
+    const symbol = String(req.params.symbol || '').trim().toUpperCase();
+    if (!/^[A-Z0-9&._-]{1,30}$/.test(symbol)) {
+        return res.status(400).json({ error: 'Invalid NSE symbol.' });
+    }
+    try {
+        const result = await nseMcp.callTool('live', 'cm_get_stock_quote', { symbol });
+        res.json({
+            provider: 'NSE_CM_MARKET_MCP',
+            dataStatus: 'PROVIDER_RESPONSE',
+            usage: 'PERSONAL_NONCOMMERCIAL_INFORMATIONAL_RESEARCH_ONLY',
+            symbol,
+            retrievedAt: new Date().toISOString(),
+            result,
+            note: 'Read-only research result. Not a recommendation, not a trading feed, and not used by Quantvity algorithms.'
+        });
+    } catch (error) {
+        console.error(`NSE MCP quote failed for ${symbol}:`, error.message);
+        res.status(502).json({ dataStatus: 'UNAVAILABLE', symbol, error: error.message });
+    }
+});
+
+app.get('/api/research/nse/history/:symbol', requireLocalNseResearch, async (req, res) => {
+    const symbol = String(req.params.symbol || '').trim().toUpperCase();
+    const months = Number.parseInt(req.query.months, 10) || 3;
+    if (!/^[A-Z0-9&._-]{1,30}$/.test(symbol)) {
+        return res.status(400).json({ error: 'Invalid NSE symbol.' });
+    }
+    if (!Number.isInteger(months) || months < 1 || months > 3) {
+        return res.status(400).json({ error: 'NSE MCP history is limited to 1–3 months per request.' });
+    }
+    try {
+        const endDate = new Date().toISOString().slice(0, 10);
+        const result = await nseMcp.callTool('bhavcopy', 'get_stock_history', {
+            symbol,
+            months,
+            endDate
+        });
+        res.json({
+            provider: 'NSE_BHAVCOPY_MCP',
+            dataStatus: 'PROVIDER_RESPONSE',
+            usage: 'PERSONAL_NONCOMMERCIAL_INFORMATIONAL_RESEARCH_ONLY',
+            symbol,
+            requestedMonths: months,
+            endDate,
+            retrievedAt: new Date().toISOString(),
+            result,
+            note: 'Unadjusted historical data may be affected by splits/bonuses. This response is not used in Quantvity scoring or backtesting.'
+        });
+    } catch (error) {
+        console.error(`NSE MCP history failed for ${symbol}:`, error.message);
+        res.status(502).json({ dataStatus: 'UNAVAILABLE', symbol, error: error.message });
+    }
+});
+
+
 
 app.get('/api/stock/:symbol', async (req, res) => {
     try {
