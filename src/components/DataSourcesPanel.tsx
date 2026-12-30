@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
     Activity, AlertTriangle, CheckCircle2, ClipboardList, Database,
     FileSpreadsheet, RefreshCw, Search, ShieldCheck, Upload, XCircle
@@ -202,7 +202,7 @@ export function DataSourcesPanel() {
         }
     };
 
-    const handleCsv = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const handleCsv = async (event: ChangeEvent<HTMLInputElement>) => {
         const file = event.target.files?.[0];
         setCsvError('');
         if (!file) return;
