@@ -2130,8 +2130,5 @@ app.listen(PORT, '0.0.0.0', async () => {
     console.log(`\n✅ Ready to serve Indian equity research data`);
 });
 
-// Keep-alive for debugging
-setInterval(() => {
-    console.log(`[KEEP-ALIVE] ${new Date().toISOString()} - Server still running...`);
-}, 10000);
+// The HTTP listener keeps the web service alive; no debug timer is required.
 
