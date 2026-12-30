@@ -160,7 +160,7 @@ async function fetchNSECSV() {
                                 name,
                                 sector: 'NSE Equity',
                                 exchange: 'NSE',
-                                marketCap: 0 // Placeholder
+                                marketCap: null
                             });
                         }
                     }
@@ -405,9 +405,24 @@ async function initializeUniverse(forceRefresh = false) {
         return stockUniverseCache.all;
     }
 
-    // 4. Final Fallback (Should rarely hit)
-    console.warn('⚠️ Using fallback seed list (29 stocks)');
-    updateInMemoryCache(TOP_STOCKS);
+    // 4. Final Fallback. Keep reference symbols, but strip any old demo metrics.
+    console.warn('⚠️ Live listing feeds unavailable; returning reference symbol metadata only.');
+    const referenceOnly = TOP_STOCKS.map(stock => ({
+        ...stock,
+        marketCap: null,
+        pe: null,
+        roe: null,
+        debtEquity: null,
+        dividendYield: null,
+        price: null,
+        change: null,
+        changePercent: null,
+        sentimentScore: null,
+        analystRating: null,
+        prediction: null,
+        dataStatus: 'REFERENCE_METADATA_ONLY'
+    }));
+    updateInMemoryCache(referenceOnly);
     return stockUniverseCache.all;
 }
 
