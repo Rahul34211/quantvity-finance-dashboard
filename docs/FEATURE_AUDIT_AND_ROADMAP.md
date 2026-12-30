@@ -43,6 +43,20 @@ Audit scope: repository source on `web-terminal-foundation`, reviewed on 31 Dece
 9. **Non-market feeds:** simulated smart-money, calendar and theoretical option-chain data are explicitly tagged and/or excluded from directional signals.
 10. **Universe data:** generated PE, ROE, prices, market caps, sentiment ratings and forecasts were removed from missing listing metadata.
 
+## Additional integrity and screen corrections
+
+The later review also removed or disabled further simulated screens/endpoints:
+
+- Sector stock analysis no longer fills API failures with hard-coded stock BUY/SELL examples or one-week targets. It now reports unavailable until sector-index and benchmark histories are available.
+- Fund-manager holdings no longer show hard-coded investor/fund portfolios. The hedge-fund API endpoint reports unavailable until dated filings/factsheets are connected.
+- IPO and GMP examples have been removed from the API/UI; the IPO panel reports unavailable until a current official provider is connected.
+- The stale earnings calendar and analyst-consensus sample datasets are disabled.
+- The pre-market card is now a quote snapshot plus verified RSS headlines. It does not issue a fabricated market-wide outlook or display simulated FII/DII values.
+- The crypto panel no longer recreates placeholder Bitcoin/altcoin prices, whale trades or a sentiment index when provider requests fail.
+- The generic API client now surfaces backend data-availability warnings instead of replacing them with generic HTTP errors.
+- The screener explicitly rejects P/E, ROE, market-cap, price, broker-rating and sentiment filters until those metrics are enriched and validated across the relevant universe.
+- Static fallback universe symbols are still available for search/navigation, but valuation and trading metrics are null.
+
 ## How to interpret model outputs
 
 - A **model score** is a rule-based ranking generated from the selected input metrics. It is not a calibrated 0–100% chance of a profitable trade.
