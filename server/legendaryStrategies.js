@@ -113,7 +113,7 @@ function jhunjhunwalaAnalysis(stock, fundamentals) {
     const ratios = fundamentals?.ratios || {};
 
     // 1. Growth Focus (Profit Growth)
-    const growth = ratios.profitCAGR10Y || ratios.profitCAGR5Y || 10;
+    const growth = Number(ratios.profitCAGR10Y ?? ratios.profitCAGR5Y);
     if (growth > 20) {
         analysis.score += 20;
         analysis.reasons.push(`Aggressive profit growth (${growth}%) - The Big Bull's preference`);
@@ -238,7 +238,7 @@ function blackrockAnalysis(stock, fundamentals, quote) {
     const ratios = fundamentals?.ratios || {};
 
     // 1. Market Cap Filter (Institutions prefer large-cap for liquidity)
-    const marketCap = stock.marketCap || 0;
+    const marketCap = Number(quote?.marketCap) || 0;
     if (marketCap > 100000) { // > ₹1 Lakh Crore
         analysis.score += 15;
         analysis.reasons.push('Large-cap with high institutional liquidity');
@@ -252,15 +252,16 @@ function blackrockAnalysis(stock, fundamentals, quote) {
     }
 
     // 2. Momentum (Price Performance)
-    const changePercent = quote?.regularMarketChangePercent || 0;
-    const fiftyTwoWeekHigh = quote?.fiftyTwoWeekHigh || stock.price;
-    const priceToHighRatio = stock.price / fiftyTwoWeekHigh;
+    const fiftyTwoWeekHigh = Number(quote?.fiftyTwoWeekHigh);
+    const priceToHighRatio = Number.isFinite(fiftyTwoWeekHigh) && fiftyTwoWeekHigh > 0
+        ? Number(quote?.regularMarketPrice) / fiftyTwoWeekHigh
+        : null;
 
-    if (priceToHighRatio > 0.9) {
+    if (priceToHighRatio !== null && priceToHighRatio > 0.9) {
         analysis.score += 15;
         analysis.reasons.push('Trading near 52-week high - strong momentum');
         analysis.factors.push({ name: 'Momentum', value: '52W High', signal: 'VERY BULLISH' });
-    } else if (priceToHighRatio < 0.7) {
+    } else if (priceToHighRatio !== null && priceToHighRatio < 0.7) {
         analysis.score -= 10;
         analysis.factors.push({ name: 'Momentum', value: 'Weak', signal: 'BEARISH' });
     }
@@ -275,16 +276,16 @@ function blackrockAnalysis(stock, fundamentals, quote) {
     }
 
     // 4. Beta & Risk-Adjusted Returns
-    const beta = quote?.beta || 1;
-    if (beta >= 0.8 && beta <= 1.3) {
+    const beta = Number(quote?.beta);
+    if (Number.isFinite(beta) && beta >= 0.8 && beta <= 1.3) {
         analysis.score += 8;
         analysis.reasons.push('Moderate beta indicates controlled volatility');
-    } else if (beta > 1.5) {
+    } else if (Number.isFinite(beta) && beta > 1.5) {
         analysis.score -= 5;
     }
 
     // 5. Dividend Yield (Institutions love dividends)
-    const divYield = ratios.divYield || 0;
+    const divYield = Number(ratios.dividendYield ?? ratios.divYield);
     if (divYield > 2) {
         analysis.score += 10;
         analysis.reasons.push(`Dividend yield of ${divYield}% provides income stability`);
@@ -329,8 +330,8 @@ function peterLynchAnalysis(stock, fundamentals) {
     const ratios = fundamentals?.ratios || {};
 
     // 1. PEG Ratio (Peter Lynch's favorite metric)
-    const growth = ratios.profitCAGR5Y || ratios.profitCAGR10Y || 10;
-    const peRatio = ratios.peRatio || 20;
+    const growth = Number(ratios.profitCAGR5Y ?? ratios.profitCAGR10Y);
+    const peRatio = Number(ratios.peRatio);
 
     if (growth > 0 && peRatio > 0) {
         const peg = peRatio / growth;
@@ -507,12 +508,16 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
                         console.warn(`[StrategyEngine] Screener failed for ${stock.symbol}`);
                     }
 
-                    // Do not score a company using invented fundamentals.
-                    if (!fundamentals || fundamentals.error || !fundamentals.ratios ||
-                        Object.keys(fundamentals.ratios).length === 0) {
-                        console.warn(`[StrategyEngine] Skipping ${stock.symbol}: verified fundamentals unavailable.`);
-                        return null;
-                    }
+                    const ratios = fundamentals?.ratios || {};
+                    const metric = key => ratios[key] !== null && ratios[key] !== undefined && Number.isFinite(Number(ratios[key]));
+                    const hasBuffettInputs = metric('roe') && metric('debtToEquity') && metric('peRatio');
+                    const hasGrowthInputs =
+                        (metric('profitCAGR5Y') || metric('profitCAGR10Y')) &&
+                        metric('peRatio') && metric('opm');
+                    if (strategyType === 'buffett' && !hasBuffettInputs) return null;
+                    if (['jhunjhunwala', 'peterlynch'].includes(strategyType) && !hasGrowthInputs) return null;
+                    if (strategyType === 'blackrock' &&
+                        !(Number.isFinite(quote.marketCap) && Number.isFinite(quote.fiftyTwoWeekHigh) && Number.isFinite(quote.beta))) return null;
                 }
 
                 if (!quote) return null;
@@ -665,18 +670,27 @@ async function getInvestmentUniverse(dependencies) {
  */
 function masterAnalysis(stock, fundamentals, technicals, quote) {
     const ratios = fundamentals?.ratios || {};
+    const metric = key => Number.isFinite(Number(ratios[key])) && ratios[key] !== null && ratios[key] !== undefined;
     const hasFundamentals = Object.values(ratios).some(value =>
         value !== null && value !== undefined && Number.isFinite(Number(value))
     );
+    const hasBuffettInputs = metric('roe') && metric('debtToEquity') && metric('peRatio');
+    const hasGrowthInputs =
+        (metric('profitCAGR5Y') || metric('profitCAGR10Y')) &&
+        metric('peRatio') && metric('opm');
+    const hasFactorInputs =
+        Number.isFinite(quote?.marketCap) && quote.marketCap > 0 &&
+        Number.isFinite(quote?.fiftyTwoWeekHigh) && quote.fiftyTwoWeekHigh > 0 &&
+        Number.isFinite(quote?.beta);
     const hasTechnicals = Number.isFinite(technicals?.rsi) && Number.isFinite(technicals?.ema200);
-    const hasPrice = Number.isFinite(stock?.price) && stock.price > 0;
+    const hasPrice = Number.isFinite(quote?.regularMarketPrice) && quote.regularMarketPrice > 0;
 
     const raw = {
-        buffett: hasFundamentals ? buffettAnalysis(stock, fundamentals) : null,
-        jhunjhunwala: hasFundamentals ? jhunjhunwalaAnalysis(stock, fundamentals) : null,
+        buffett: hasBuffettInputs ? buffettAnalysis(stock, fundamentals) : null,
+        jhunjhunwala: hasGrowthInputs ? jhunjhunwalaAnalysis(stock, fundamentals) : null,
         quant: hasTechnicals && hasPrice ? quantAnalysis(stock, technicals, quote) : null,
-        blackrock: hasFundamentals ? blackrockAnalysis(stock, fundamentals, quote) : null,
-        peterLynch: hasFundamentals ? peterLynchAnalysis(stock, fundamentals) : null
+        blackrock: hasFactorInputs ? blackrockAnalysis(stock, fundamentals, quote) : null,
+        peterLynch: hasGrowthInputs ? peterLynchAnalysis(stock, fundamentals) : null
     };
 
     const toView = (result, philosophy) => result ? ({
