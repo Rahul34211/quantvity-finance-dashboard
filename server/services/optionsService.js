@@ -58,74 +58,73 @@ function calculateGreeks(S, K, t, r, sigma, type) {
     return { delta, theta, vega, gamma };
 }
 
-async function getOptionChain(symbol) {
-    let spotPrice = 24500; // Default NIFTY approximate
+async function getOptionChain(symbol, requestedExpiry) {
     let yahooSymbol = symbol;
+    if (symbol === 'NIFTY') yahooSymbol = '^NSEI';
+    else if (symbol === 'BANKNIFTY') yahooSymbol = '^NSEBANK';
 
-    // Map symbols
-    if (symbol === 'NIFTY') { yahooSymbol = '^NSEI'; spotPrice = 24500; }
-    else if (symbol === 'BANKNIFTY') { yahooSymbol = '^NSEBANK'; spotPrice = 52000; }
-
+    let quote = null;
     try {
-        // Try to get live spot price
-        const quote = await yahooFinance.quote(yahooSymbol);
-        if (quote && quote.regularMarketPrice) {
-            spotPrice = quote.regularMarketPrice;
-        }
-    } catch (e) {
-        console.warn(`Failed to fetch quote for ${symbol}, using fallback price ${spotPrice}`);
+        quote = await yahooFinance.quote(yahooSymbol);
+    } catch (error) {
+        console.warn(`Unable to fetch live spot for ${symbol}: ${error.message}`);
     }
 
-    // Attempt to fetch real options (Currently disabled or extremely guarded due to 429)
-    // We will proceed directly to robust simulation for the demo to ensure stability.
-    // In a real production app with paid API, we would fetch here.
+    const spotPrice = Number(quote?.regularMarketPrice);
+    if (!Number.isFinite(spotPrice) || spotPrice <= 0) {
+        return {
+            symbol,
+            spotPrice: null,
+            expiryDate: requestedExpiry || null,
+            chain: [],
+            simulated: true,
+            dataStatus: 'UNAVAILABLE',
+            dataSource: null,
+            warning: 'No verified underlying quote is available. No option prices were generated.'
+        };
+    }
 
-    // Generate Strikes around Spot Price
+    const expiryDate = requestedExpiry ? new Date(requestedExpiry) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    if (!Number.isFinite(expiryDate.getTime()) || expiryDate.getTime() <= Date.now()) {
+        throw new Error('Expiry must be a valid future date.');
+    }
+    const daysToExpiry = Math.max(1, (expiryDate.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+    const t = daysToExpiry / 365;
+    const r = 0.05;
+    const sigma = 0.15; // Explicit modelling assumption, not observed implied volatility.
+
     const step = symbol === 'NIFTY' ? 50 : 100;
     const centerStrike = Math.round(spotPrice / step) * step;
     const strikes = [];
-    for (let i = -10; i <= 10; i++) {
-        strikes.push(centerStrike + (i * step));
-    }
-
-    const t = 7 / 365; // 7 days to expiry
-    const r = 0.05; // 5% risk free
-    const sigma = 0.15; // 15% IV
+    for (let i = -10; i <= 10; i++) strikes.push(centerStrike + (i * step));
 
     const chain = strikes.map(strike => {
-        // Simulate Call
         const callGreeks = calculateGreeks(spotPrice, strike, t, r, sigma, 'call');
-        // Black-Scholes Price
+        const putGreeks = calculateGreeks(spotPrice, strike, t, r, sigma, 'put');
         const d1 = (Math.log(spotPrice / strike) + (r + sigma * sigma / 2.0) * t) / (sigma * Math.sqrt(t));
         const d2 = d1 - sigma * Math.sqrt(t);
         const callPrice = spotPrice * cdf(d1) - strike * Math.exp(-r * t) * cdf(d2);
-
-        // Simulate Put
-        const putGreeks = calculateGreeks(spotPrice, strike, t, r, sigma, 'put');
         const putPrice = strike * Math.exp(-r * t) * cdf(-d2) - spotPrice * cdf(-d1);
-
-        // Add some noise/spread/OI simulation relative to moneyness
-        const isATM = Math.abs(spotPrice - strike) < step;
-        const callOI = Math.round(Math.abs(100000 * Math.exp(-0.5 * Math.pow((strike - centerStrike) / (3 * step), 2))) + Math.random() * 5000);
-        const putOI = Math.round(Math.abs(100000 * Math.exp(-0.5 * Math.pow((strike - centerStrike) / (3 * step), 2))) + Math.random() * 5000);
+        const moneyness = Math.abs(spotPrice - strike) / step;
+        const illustrativeOI = Math.round(100000 * Math.exp(-0.5 * Math.pow(moneyness / 3, 2)));
 
         return {
             strike,
             call: {
-                price: Math.max(0.05, callPrice + (Math.random() - 0.5)),
+                price: Math.max(0, callPrice),
                 greeks: callGreeks,
-                iv: sigma * 100 + (Math.random() * 2),
-                oi: callOI,
-                changeoi: Math.round((Math.random() - 0.5) * callOI * 0.1),
-                volume: Math.round(callOI * 0.5)
+                iv: sigma * 100,
+                oi: illustrativeOI,
+                changeoi: 0,
+                volume: 0
             },
             put: {
-                price: Math.max(0.05, putPrice + (Math.random() - 0.5)),
+                price: Math.max(0, putPrice),
                 greeks: putGreeks,
-                iv: sigma * 100 + (Math.random() * 2),
-                oi: putOI,
-                changeoi: Math.round((Math.random() - 0.5) * putOI * 0.1),
-                volume: Math.round(putOI * 0.5)
+                iv: sigma * 100,
+                oi: illustrativeOI,
+                changeoi: 0,
+                volume: 0
             }
         };
     });
@@ -133,7 +132,21 @@ async function getOptionChain(symbol) {
     return {
         symbol,
         spotPrice,
-        chain
+        spotTimestamp: quote?.regularMarketTime ? new Date(quote.regularMarketTime * 1000).toISOString() : null,
+        expiryDate: expiryDate.toISOString().slice(0, 10),
+        daysToExpiry: Number(daysToExpiry.toFixed(2)),
+        chain,
+        simulated: true,
+        dataStatus: 'THEORETICAL_MODEL',
+        dataSource: 'BLACK_SCHOLES_ASSUMPTIONS',
+        assumptions: {
+            riskFreeRate: r,
+            volatility: sigma,
+            volatilityUnit: 'annualized decimal',
+            openInterest: 'illustrative synthetic values',
+            volume: 'not supplied'
+        },
+        warning: 'These are theoretical Black-Scholes estimates, not exchange option quotes. IV, open interest and volume are not live market data.'
     };
 }
 
