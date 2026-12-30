@@ -13,7 +13,7 @@ const strategyCache = {
     jhunjhunwala: { data: null, timestamp: 0 },
     quant: { data: null, timestamp: 0 },
     blackrock: { data: null, timestamp: 0 },
-    innovation: { data: null, timestamp: 0 }
+    peterlynch: { data: null, timestamp: 0 }
 };
 
 const CACHE_TTL = 60 * 60 * 1000; // 1 Hour
@@ -571,8 +571,8 @@ async function getTopPicks(strategy, limit = 10, dependencies) {
 
     // Check Cache
     const entry = strategyCache[key];
-    if (entry?.data && entry.data.length >= 5 && (Date.now() - entry.timestamp < CACHE_TTL)) {
-        return entry.data.slice(0, limit);
+    if (entry && Date.now() - entry.timestamp < CACHE_TTL) {
+        return (entry.data || []).slice(0, limit);
     }
 
     // Run Scan
