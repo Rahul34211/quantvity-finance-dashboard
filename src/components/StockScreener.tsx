@@ -10,25 +10,25 @@ interface ScreenerStock {
     name: string;
     sector: string;
     exchange: string;
-    marketCap: number;
-    pe: number;
-    roe: number;
-    debtEquity: number;
-    dividendYield: number;
-    price: number;
-    change: number;
-    changePercent: number;
+    marketCap: number | null;
+    pe: number | null;
+    roe: number | null;
+    debtEquity: number | null;
+    dividendYield: number | null;
+    price: number | null;
+    change: number | null;
+    changePercent: number | null;
     recommendation?: string;
     prediction?: {
-        target: number;
-        percent: number;
-        confidence: number;
+        target: number | null;
+        percent: number | null;
+        confidence: number | null;
     };
     // New Fields
     logoUrl?: string;     // URL to company logo
     isWatchlisted?: boolean; // If user has watchlisted it (mock)
     analystRating?: 'STRONG BUY' | 'BUY' | 'HOLD' | 'SELL' | 'STRONG SELL';
-    sentimentScore?: number; // 0 to 1
+    sentimentScore?: number | null; // 0 to 1
 }
 
 interface StockScreenerProps {
@@ -134,7 +134,8 @@ export function StockScreener({ onSelectStock }: StockScreenerProps) {
         }
     };
 
-    const formatMarketCap = (cap: number) => {
+    const formatMarketCap = (cap: number | null | undefined) => {
+        if (cap === null || cap === undefined || !Number.isFinite(cap)) return 'N/A';
         if (!cap) return '-';
         if (cap >= 100000) return `₹${(cap / 100000).toFixed(1)}L Cr`;
         if (cap >= 1000) return `₹${(cap / 1000).toFixed(1)}K Cr`;
@@ -265,7 +266,7 @@ export function StockScreener({ onSelectStock }: StockScreenerProps) {
                                         </div>
                                     </div>
                                     <div className="col-span-1 text-right text-sm font-mono text-slate-300">
-                                        ₹{stock.price?.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) || '-'}
+                                        ₹{stock.price !== null && stock.price !== undefined ? stock.price.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 }) : 'N/A'}
                                     </div>
                                     <div className={clsx(
                                         "col-span-1 text-right text-sm font-mono font-bold",
@@ -277,7 +278,7 @@ export function StockScreener({ onSelectStock }: StockScreenerProps) {
                                             : `${stock.changePercent > 0 ? '+' : ''}${stock.changePercent.toFixed(1)}%`}
                                     </div>
                                     <div className="col-span-1 text-right text-xs font-mono text-slate-400">
-                                        {stock.pe > 0 ? stock.pe.toFixed(0) : '-'}
+                                        {stock.pe !== null && stock.pe !== undefined && stock.pe > 0 ? stock.pe.toFixed(1) : 'N/A'}
                                     </div>
                                     <div className="col-span-2 flex justify-center flex-col gap-1 items-center">
                                         {/* Analyst Rating Badge */}
