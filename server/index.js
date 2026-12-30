@@ -960,17 +960,6 @@ app.get('/api/news', async (req, res) => {
     }
 });
 
-// GET INSIDER TRADES
-app.get('/api/smart-money/insider-trades', async (req, res) => {
-    try {
-        const { getInsiderTrades } = require('./smartMoneyService');
-        const trades = await getInsiderTrades();
-        res.json(trades);
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
-
 app.get('/api/news/:symbol', async (req, res) => {
     try {
         const news = await getNewsForSymbol(req.params.symbol);
@@ -992,16 +981,6 @@ app.get('/api/sentiment/:symbol', async (req, res) => {
 // =====================================================
 // SENTIMENT & INTELLIGENCE
 // =====================================================
-
-// Insider Trades (SAST)
-app.get('/api/smart-money/insider-trades', async (req, res) => {
-    try {
-        const trades = getInsiderTrades();
-        res.json(trades);
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
-});
 
 // Sentiment Timeline (24h Simulated)
 app.get('/api/sentiment/timeline', async (req, res) => {
@@ -1784,35 +1763,12 @@ app.get('/api/ipo/active', handleIpoRequest);
 // ============ EARNINGS CALENDAR ============
 // =====================================================
 
-const earningsCalendar = [
-    { symbol: 'TCS', name: 'TCS', date: '2025-01-13', quarter: 'Q3 FY25', estimatedEPS: 72.5, previousEPS: 68.2 },
-    { symbol: 'INFY', name: 'Infosys', date: '2025-01-16', quarter: 'Q3 FY25', estimatedEPS: 18.2, previousEPS: 16.8 },
-    { symbol: 'HDFCBANK', name: 'HDFC Bank', date: '2025-01-18', quarter: 'Q3 FY25', estimatedEPS: 24.5, previousEPS: 22.1 },
-    { symbol: 'RELIANCE', name: 'Reliance', date: '2025-01-24', quarter: 'Q3 FY25', estimatedEPS: 42.1, previousEPS: 38.5 },
-    { symbol: 'ICICIBANK', name: 'ICICI Bank', date: '2025-01-25', quarter: 'Q3 FY25', estimatedEPS: 14.2, previousEPS: 12.8 },
-    { symbol: 'WIPRO', name: 'Wipro', date: '2025-01-17', quarter: 'Q3 FY25', estimatedEPS: 6.8, previousEPS: 6.2 },
-    { symbol: 'BAJFINANCE', name: 'Bajaj Finance', date: '2025-01-22', quarter: 'Q3 FY25', estimatedEPS: 82.5, previousEPS: 75.1 },
-    { symbol: 'SBIN', name: 'SBI', date: '2025-02-08', quarter: 'Q3 FY25', estimatedEPS: 8.5, previousEPS: 7.2 },
-    { symbol: 'MARUTI', name: 'Maruti Suzuki', date: '2025-01-28', quarter: 'Q3 FY25', estimatedEPS: 385.2, previousEPS: 342.1 },
-    { symbol: 'TATAMOTORS', name: 'Tata Motors', date: '2025-01-30', quarter: 'Q3 FY25', estimatedEPS: 25.8, previousEPS: 18.5 },
-];
-
 app.get('/api/earnings-calendar', (req, res) => {
-    const { days = 30 } = req.query;
-    const today = new Date();
-    const endDate = new Date(today.getTime() + parseInt(days) * 24 * 60 * 60 * 1000);
-
-    const upcoming = earningsCalendar
-        .filter(e => {
-            const date = new Date(e.date);
-            return date >= today && date <= endDate;
-        })
-        .sort((a, b) => new Date(a.date) - new Date(b.date));
-
-    res.json({
-        upcoming,
-        total: upcoming.length,
-        nextDays: parseInt(days)
+    res.status(503).json({
+        upcoming: [],
+        total: 0,
+        dataStatus: 'UNAVAILABLE',
+        warning: 'No current licensed company earnings-calendar provider is connected. Historical example dates are not returned.'
     });
 });
 
@@ -2039,43 +1995,6 @@ app.get('/api/strategy/:type/recommendations', async (req, res) => {
     });
 });
 
-// Get all strategy recommendations
-app.get('/api/strategies/all-recommendations', async (req, res) => {
-    const { limit = 5 } = req.query;
-    const deps = { yahooFinance, screenerService };
-
-    // Parallel fetch for speed
-    const [buffett, rj, quant] = await Promise.all([
-        getTopPicks('buffett', parseInt(limit), deps),
-        getTopPicks('jhunjhunwala', parseInt(limit), deps),
-        getTopPicks('quant', parseInt(limit), deps)
-    ]);
-
-    res.json({
-        timestamp: new Date().toISOString(),
-        strategies: {
-            buffett: {
-                name: 'Warren Buffett',
-                philosophy: 'Value Investing with Economic Moat',
-                icon: '👴',
-                picks: buffett
-            },
-            jhunjhunwala: {
-                name: 'Rakesh Jhunjhunwala',
-                philosophy: 'Growth at Reasonable Price (GARP)',
-                icon: '🐂',
-                picks: rj
-            },
-            quant: {
-                name: 'Quantitative',
-                philosophy: 'Multi-Factor Algorithmic Strategy',
-                icon: '📊',
-                picks: quant
-            }
-        }
-    });
-});
-
 // Investment Advisor Universe moved to final routes section
 
 
@@ -2178,20 +2097,6 @@ app.get('/api/advisor/universe', async (req, res) => {
 
 // =====================================================
 // BACKTESTING ENGINE
-// =====================================================
-app.get('/api/backtest/:symbol', async (req, res) => {
-    try {
-        const { symbol } = req.params;
-        const { strategy = 'quant', range = '2y' } = req.query;
-
-        const results = await runBacktest(symbol, strategy, range);
-        res.json(results);
-    } catch (error) {
-        console.error(`Backtest route error:`, error.message);
-        res.status(500).json({ error: error.message });
-    }
-});
-
 // =====================================================
 // SECTOR ROTATION ANALYSIS
 // =====================================================
