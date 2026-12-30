@@ -54,9 +54,9 @@ async function runBacktest(symbol, strategyType, range = '2y') {
             .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
         // BacktestEngine needs a 200-bar warm-up plus a meaningful evaluation window.
-        if (quotes.length < 250) {
+        if (quotes.length < 400) {
             throw new Error(
-                `Insufficient real historical data for ${symbol}: received ${quotes.length} valid daily bars; at least 250 are required. No synthetic backtest was generated.`
+                `Insufficient real historical data for ${symbol}: received ${quotes.length} valid daily bars; at least 400 are required (200-bar warm-up plus at least 200 evaluation bars). No synthetic backtest was generated.`
             );
         }
 
@@ -75,9 +75,12 @@ async function runBacktest(symbol, strategyType, range = '2y') {
         const result = engine.run(config);
 
         // 3. Add benchmark
-        const benchmarkReturn = quotes.length > 0
-            ? ((quotes[quotes.length - 1].close - quotes[0].close) / quotes[0].close) * 100
-            : 0;
+        // Compare with buy-and-hold over the same evaluation window used by
+        // the strategy (the first 200 bars are indicator warm-up, not trading).
+        const evaluationStartIndex = 200;
+        const evaluationStartPrice = quotes[evaluationStartIndex].close;
+        const evaluationEndPrice = quotes[quotes.length - 1].close;
+        const benchmarkReturn = ((evaluationEndPrice - evaluationStartPrice) / evaluationStartPrice) * 100;
 
         result.metrics.alpha = (result.metrics.totalReturnPercent - benchmarkReturn).toFixed(2);
         result.benchmarkReturn = benchmarkReturn.toFixed(2);
@@ -100,6 +103,9 @@ async function runBacktest(symbol, strategyType, range = '2y') {
             benchmarkReturn: benchmarkReturn.toFixed(2),
             dataSource: 'YAHOO_FINANCE_HISTORICAL',
             dataPoints: quotes.length,
+            evaluationBars: quotes.length - 200,
+            evaluationStartDate: quotes[200].date,
+            evaluationEndDate: quotes[quotes.length - 1].date,
             simulated: false
         };
 
