@@ -29,6 +29,8 @@ jobs:
           node --check server/services/reportGenerator.js
           node --check server/screenerService.js
           node --check server/services/optionsService.js
+          node --check server/integrations/nseMcpClient.js
+          node --check server/integrations/bseProvider.js
       - name: Run data quality and backtest regression tests
         run: npm test
       - name: Build web application
