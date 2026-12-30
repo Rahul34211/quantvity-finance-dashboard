@@ -218,7 +218,6 @@ export const MasterAnalysisPanel = memo(function MasterAnalysisPanel({ stock }: 
         {
             strategy: 'Institutional Factor Proxy',
             icon: Target,
-            strategy: 'Institutional Factor Proxy',
             score: data.strategies?.blackrock?.score ?? null,
             signal: data.strategies?.blackrock?.signal || 'UNAVAILABLE',
             reasoning: data.strategies?.blackrock?.topReason || 'Institutional momentum alignment'
