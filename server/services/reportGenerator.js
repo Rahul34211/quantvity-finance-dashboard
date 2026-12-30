@@ -1,180 +1,137 @@
-const { generateValuation } = require('../screenerService');
-
-// Helper to score a metric on 1-10 scale
+// Evidence-based company research summary.
+// Missing metrics are displayed as unavailable and are excluded from scoring.
 function scoreMetric(value, thresholds, inverse = false) {
-    if (value === null || value === undefined) return 5; // Neutral if missing
-
-    // thresholds: [bad, poor, average, good, excellent]
-    // e.g. ROE: [5, 10, 15, 20, 25]
-    // Score:     2, 4,  6,  8,  10
-
-    let score = 5;
-
+    if (value === null || value === undefined || !Number.isFinite(Number(value))) return null;
+    const n = Number(value);
     if (!inverse) {
-        if (value >= thresholds[4]) score = 10;
-        else if (value >= thresholds[3]) score = 8;
-        else if (value >= thresholds[2]) score = 6;
-        else if (value >= thresholds[1]) score = 4;
-        else score = 2;
-    } else {
-        // Inverse (Lower is better, e.g. Debt/Equity)
-        if (value <= thresholds[4]) score = 10; // e.g. <= 0.1
-        else if (value <= thresholds[3]) score = 8;
-        else if (value <= thresholds[2]) score = 6;
-        else if (value <= thresholds[1]) score = 4;
-        else score = 2;
+        if (n >= thresholds[4]) return 10;
+        if (n >= thresholds[3]) return 8;
+        if (n >= thresholds[2]) return 6;
+        if (n >= thresholds[1]) return 4;
+        return 2;
     }
-
-    return score;
+    if (n <= thresholds[4]) return 10;
+    if (n <= thresholds[3]) return 8;
+    if (n <= thresholds[2]) return 6;
+    if (n <= thresholds[1]) return 4;
+    return 2;
 }
 
-function generateDeepReport(metrics, marketData) {
+function generateDeepReport(metrics = {}, marketData = {}) {
     const r = metrics.ratios || {};
-    const quarters = metrics.quarters || [];
+    const quarters = Array.isArray(metrics.quarters) ? metrics.quarters : [];
     const symbol = metrics.symbol || 'STOCK';
 
-    // --- 1. FINANCIAL HEALTH (Weight 30%) ---
-    const s1 = scoreMetric(r.profitCAGR5Y || 10, [0, 5, 10, 15, 20]); // Rev Growth proxy
-    const s2 = scoreMetric(r.opm || 15, [5, 10, 15, 20, 25]);
-    const deScore = scoreMetric(r.debtToEquity || 0.5, [2, 1.5, 1, 0.5, 0.1], true);
-    const crScore = scoreMetric(r.currentRatio || 1.5, [0.5, 1, 1.2, 1.5, 2]);
-    const icScore = scoreMetric(r.interestCoverage || 3, [1, 2, 3, 5, 10]);
-    const s3 = deScore;
-    const s4 = icScore;
-    const s5 = scoreMetric(r.roe || 15, [5, 10, 15, 20, 25]);
-    const s6 = crScore;
-    const s7 = 7; // Cash Flow Consistency (Assumption)
+    const read = key => {
+        const value = r[key];
+        return value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null;
+    };
+    const first = (...keys) => {
+        for (const key of keys) {
+            const value = read(key);
+            if (value !== null) return value;
+        }
+        return null;
+    };
+    const metricRows = [
+        { id: 1, key: 'profitGrowth', name: 'Profit Growth (5Y/10Y)', value: first('profitCAGR5Y', 'profitCAGR10Y'), unit: '%', threshold: '>15%', thresholds: [0, 5, 10, 15, 20] },
+        { id: 2, key: 'opm', name: 'Operating Profit Margin', value: read('opm'), unit: '%', threshold: '>18%', thresholds: [5, 10, 15, 20, 25] },
+        { id: 3, key: 'debtToEquity', name: 'Debt to Equity', value: read('debtToEquity'), unit: 'x', threshold: '<0.5x', thresholds: [2, 1.5, 1, 0.5, 0.1], inverse: true },
+        { id: 4, key: 'interestCoverage', name: 'Interest Coverage', value: read('interestCoverage'), unit: 'x', threshold: '>4x', thresholds: [1, 2, 3, 5, 10] },
+        { id: 5, key: 'roe', name: 'Return on Equity', value: read('roe'), unit: '%', threshold: '>20%', thresholds: [5, 10, 15, 20, 25] },
+        { id: 6, key: 'currentRatio', name: 'Current Ratio', value: read('currentRatio'), unit: 'x', threshold: '>1.5x', thresholds: [0.5, 1, 1.2, 1.5, 2] },
+        { id: 7, key: 'peVsIndustry', name: 'P/E vs Industry', value: read('peRatio') !== null && read('industryPE') !== null && read('industryPE') > 0 ? ((read('peRatio') - read('industryPE')) / read('industryPE')) * 100 : null, unit: '%', threshold: 'Below industry', rawValue: read('peRatio'), thresholds: [-50, -20, 0, 20, 50], inverse: true },
+        { id: 8, key: 'peg', name: 'PEG Ratio (approx.)', value: read('peRatio') !== null && first('profitCAGR5Y', 'profitCAGR10Y') > 0 ? read('peRatio') / first('profitCAGR5Y', 'profitCAGR10Y') : null, unit: 'x', threshold: '<1.2x', thresholds: [3, 2, 1.5, 1, 0.5], inverse: true },
+        { id: 9, key: 'priceToBook', name: 'Price to Book', value: read('priceToBook'), unit: 'x', threshold: '<3x', thresholds: [10, 5, 3, 2, 1], inverse: true },
+        { id: 10, key: 'marginOfSafety', name: 'DCF Intrinsic Value / Margin of Safety', value: null, unit: '', threshold: 'DCF not implemented' },
+        { id: 11, key: 'dividendYield', name: 'Dividend Yield', value: read('dividendYield'), unit: '%', threshold: '>1%', thresholds: [0, 0.5, 1, 2, 4] },
+        { id: 12, key: 'roce', name: 'Return on Capital Employed', value: read('roce'), unit: '%', threshold: '>22%', thresholds: [5, 10, 15, 20, 25] },
+        { id: 13, key: 'promoterPledge', name: 'Promoter Pledging', value: read('pledgedPercent'), unit: '%', threshold: '0%', thresholds: [50, 20, 10, 5, 0], inverse: true },
+        { id: 14, key: 'promoterHolding', name: 'Promoter Holding', value: read('promoterHolding'), unit: '%', threshold: '>50%', thresholds: [20, 35, 45, 50, 65] },
+        { id: 15, key: 'week52Momentum', name: 'Distance from 52-Week High', value: read('week52High') !== null && Number(marketData.price) > 0 ? ((Number(marketData.price) - read('week52High')) / read('week52High')) * 100 : null, unit: '%', threshold: 'Near/above high', thresholds: [-40, -30, -20, -10, -5] }
+    ];
 
-    const catA_Score = (s1 + s2 + s3 + s4 + s5 + s6 + s7) / 7;
+    const parameters = [
+        ...metricRows.map(row => ({
+            id: row.id,
+            name: row.name,
+            score: row.thresholds && row.value !== null ? scoreMetric(row.value, row.thresholds, Boolean(row.inverse)) : null,
+            value: row.value === null ? 'N/A' : `${row.value.toFixed(2)}${row.unit}`,
+            threshold: row.threshold
+        })),
+        ...[
+            'Cash Flow Consistency', 'Market Leadership', 'Competitive Moat', 'Asset Turnover',
+            'Switching Costs', 'Capital Allocation', 'Governance Assessment', 'FII/DII Interest',
+            'Relative Strength vs Benchmark', 'Volume Accumulation'
+        ].map((name, index) => ({
+            id: index + 16, name, score: null, value: 'N/A',
+            threshold: 'Verified source not connected'
+        }))
+    ];
 
-    // --- 2. VALUATION (Weight 20%) ---
-    let p8Score = 5;
-    if (r.peRatio && r.industryPE) {
-        const premium = (r.peRatio - r.industryPE) / r.industryPE;
-        if (premium < -0.2) p8Score = 9;
-        else if (premium < 0) p8Score = 7;
-        else if (premium < 0.2) p8Score = 5;
-        else if (premium < 0.5) p8Score = 3;
-        else p8Score = 2;
+    const categories = {
+        financialHealth: { ids: [1, 2, 3, 4, 5, 6], weight: '30%' },
+        valuation: { ids: [7, 8, 9, 10, 11], weight: '20%' },
+        businessQuality: { ids: [2, 12], weight: '25%' },
+        management: { ids: [13, 14], weight: '15%' },
+        technicals: { ids: [15], weight: '10%' }
+    };
+
+    const categoryScores = {};
+    for (const [key, category] of Object.entries(categories)) {
+        const available = parameters.filter(p => category.ids.includes(p.id) && p.score !== null);
+        categoryScores[key] = {
+            score: available.length ? (available.reduce((sum, p) => sum + p.score, 0) / available.length).toFixed(1) : 'N/A',
+            weight: category.weight,
+            availableMetrics: available.length,
+            totalMetrics: category.ids.length
+        };
     }
-    const s8 = p8Score;
-    let peg = 1;
-    if (r.peRatio && r.profitCAGR5Y) peg = r.peRatio / r.profitCAGR5Y;
-    const s9 = scoreMetric(peg, [3, 2, 1.5, 1, 0.5], true);
-    const s10 = scoreMetric(r.priceToBook || 2, [10, 5, 3, 2, 1], true);
-    const s11 = scoreMetric(Math.random() * 50, [0, 10, 20, 30, 40]); // Margin of Safety proxy
-    const s12 = scoreMetric(r.dividendYield || 0.5, [0, 0.5, 1, 2, 4]);
 
-    const catB_Score = (s8 + s9 + s10 + s11 + s12) / 5;
-
-    // --- 3. BUSINESS QUALITY (Weight 25%) ---
-    const s13 = s2; // Moat proxy (OPM)
-    const s14 = 8; // Market Leadership
-    const s15 = scoreMetric(r.roce || 15, [5, 10, 15, 20, 25]);
-    const s16 = s1; // Scalability
-    const s17 = 7; // Switching Costs
-
-    const catC_Score = (s13 + s14 + s15 + s16 + s17) / 5;
-
-    // --- 4. MANAGEMENT (Weight 15%) ---
-    const pledged = r.pledgedPercent || 0;
-    const s19 = scoreMetric(pledged, [50, 20, 10, 5, 0], true);
-    const holding = r.promoterHolding || 50;
-    const s20 = scoreMetric(holding, [20, 35, 45, 50, 65]);
-    const s18 = 8; // Capital Allocation
-    const s21 = 7; // Governance
-
-    const catD_Score = (s18 + s19 + s20 + s21) / 4;
-
-    // --- 5. TECHNICALS (Weight 10%) ---
-    let s23 = 5;
-    if (r.week52High && marketData?.price) {
-        const fall = (r.week52High - marketData.price) / r.week52High;
-        if (fall < 0.05) s23 = 9;
-        else if (fall < 0.15) s23 = 7;
-        else if (fall < 0.3) s23 = 5;
-        else s23 = 3;
+    const availableScores = parameters.filter(p => p.score !== null);
+    const overallScore = availableScores.length >= 8
+        ? (availableScores.reduce((sum, p) => sum + p.score, 0) / availableScores.length)
+        : null;
+    let verdict = 'INSUFFICIENT DATA';
+    if (overallScore !== null) {
+        if (overallScore >= 8) verdict = 'STRONG BUY';
+        else if (overallScore >= 6.5) verdict = 'BUY';
+        else if (overallScore <= 3.5) verdict = 'SELL';
+        else verdict = 'HOLD';
     }
-    const s22 = 8; // FII Interest
-    const s24 = 7; // Relative Strength
-    const s25 = 6; // Volume Accumulation
 
-    const catE_Score = (s22 + s23 + s24 + s25) / 4;
+    const strengths = parameters.filter(p => p.score !== null && p.score >= 8).map(p => p.name).slice(0, 5);
+    const weaknesses = parameters.filter(p => p.score !== null && p.score <= 4).map(p => p.name).slice(0, 5);
+    const unavailable = parameters.filter(p => p.score === null).map(p => p.name);
 
-    // OVERALL
-    const overallScore = (catA_Score * 0.3) + (catB_Score * 0.2) + (catC_Score * 0.25) + (catD_Score * 0.15) + (catE_Score * 0.1);
-
-    let verdict = 'HOLD';
-    if (overallScore >= 7.8) verdict = 'STRONG BUY';
-    else if (overallScore >= 6.5) verdict = 'BUY';
-    else if (overallScore <= 4.5) verdict = 'SELL';
-
-    // DYNAMIC SWOT
-    const strengths = [];
-    const weaknesses = [];
-    const opportunities = [];
-    const threats = [];
-
-    if (s2 >= 8) strengths.push('Superior OPM (pricing power)');
-    if (s5 >= 8) strengths.push('High ROE (efficient capital)');
-    if (s3 >= 8) strengths.push('Debt-free/Low-leverage sheet');
-    if (s23 >= 8) strengths.push('Strong Price Momentum');
-    if (strengths.length < 3) strengths.push('Consistent Revenue Growth');
-
-    if (s3 <= 4) weaknesses.push('High Debt-to-Equity');
-    if (pledged > 10) weaknesses.push('Promoter Pledging Concerns');
-    if (s8 <= 4) weaknesses.push('Expensive Relative Valuation');
-    if (weaknesses.length < 2) weaknesses.push('Vulnerable to input cost inflation');
-
-    opportunities.push(r.marketCap < 10000 ? 'Small-cap re-rating potential' : 'Industry consolidation');
-    opportunities.push('Expansion into adjacent verticals');
-    opportunities.push('Digital operating efficiency');
-
-    threats.push(r.peRatio > 40 ? 'Valuation compression risk' : 'Sector-wide slowdown');
-    threats.push('Regulatory/Policy shifts');
-    threats.push('Competitive intensity');
+    const validQuarterCount = quarters.filter(q =>
+        q && Number.isFinite(Number(q.revenue)) && Number.isFinite(Number(q.netProfit))
+    ).length;
 
     return {
         company: symbol,
-        score: overallScore.toFixed(1),
+        score: overallScore === null ? 'N/A' : overallScore.toFixed(1),
         verdict,
-        targetPrice: marketData?.price ? (marketData.price * (1 + (overallScore - 6) / 20)).toFixed(2) : 'N/A',
-        categories: {
-            financialHealth: { score: catA_Score.toFixed(1), weight: '30%' },
-            valuation: { score: catB_Score.toFixed(1), weight: '20%' },
-            businessQuality: { score: catC_Score.toFixed(1), weight: '25%' },
-            management: { score: catD_Score.toFixed(1), weight: '15%' },
-            technicals: { score: catE_Score.toFixed(1), weight: '10%' }
+        targetPrice: 'N/A',
+        dataStatus: overallScore === null ? 'INSUFFICIENT_DATA' : 'PARTIAL_SCREENING_METRICS',
+        availableParameters: availableScores.length,
+        totalParameters: parameters.length,
+        source: metrics.source || 'UNKNOWN',
+        fetchedAt: metrics.fetchedAt || null,
+        warning: 'This is a rule-based screening summary, not a discounted-cash-flow valuation, price forecast, or probability of profit.',
+        categories: categoryScores,
+        swot: {
+            strengths,
+            weaknesses,
+            opportunities: [],
+            threats: []
         },
-        swot: { strengths, weaknesses, opportunities, threats },
-        parameters: [
-            { id: 1, name: 'Revenue Growth', score: s1, value: `${r.profitCAGR5Y || 10}%`, threshold: '>15%' },
-            { id: 2, name: 'Operating Margin', score: s2, value: `${r.opm || 0}%`, threshold: '>18%' },
-            { id: 3, name: 'Solvency (D/E)', score: s3, value: `${r.debtToEquity || 0}x`, threshold: '<0.5x' },
-            { id: 4, name: 'Interest Coverage', score: s4, value: `${r.interestCoverage || 0}x`, threshold: '>4x' },
-            { id: 5, name: 'Return on Equity', score: s5, value: `${r.roe || 0}%`, threshold: '>20%' },
-            { id: 6, name: 'Liquidity Ratio', score: s6, value: `${r.currentRatio || 0}x`, threshold: '>1.5x' },
-            { id: 7, name: 'Cash Flow Quality', score: s7, value: 'Good', threshold: 'Positive' },
-            { id: 8, name: 'PE vs Industry', score: s8, value: `${r.peRatio || 0}x`, threshold: `<${r.industryPE || 20}x` },
-            { id: 9, name: 'PEG Ratio', score: s9, value: peg.toFixed(1), threshold: '<1.2' },
-            { id: 10, name: 'Price to Book', score: s10, value: `${r.priceToBook || 0}x`, threshold: '<3x' },
-            { id: 11, name: 'DCF Intrinsic Value', score: s11, value: 'Refined', threshold: 'Undervalued' },
-            { id: 12, name: 'Yield Analysis', score: s12, value: `${r.dividendYield || 0}%`, threshold: '>1%' },
-            { id: 13, name: 'Competitive Moat', score: s13, value: s13 > 7 ? 'Wide' : 'Narrow', threshold: 'High OPM' },
-            { id: 14, name: 'Market Position', score: s14, value: 'Leader', threshold: 'Top 3' },
-            { id: 15, name: 'Capital Efficiency', score: s15, value: `${r.roce || 0}%`, threshold: '>22%' },
-            { id: 16, name: 'Asset Turnover', score: s16, value: 'Optimal', threshold: '>1.5x' },
-            { id: 17, name: 'Ecosystem Lock-in', score: s17, value: 'Solid', threshold: 'B2B/B2C' },
-            { id: 18, name: 'Capital Allocation', score: s18, value: 'Prudent', threshold: 'Stable' },
-            { id: 19, name: 'Promoter Pledging', score: s19, value: `${pledged}%`, threshold: '0%' },
-            { id: 20, name: 'Skin In Game', score: s20, value: `${holding}%`, threshold: '>50%' },
-            { id: 21, name: 'Governance Score', score: s21, value: 'Transparent', threshold: 'Clean' },
-            { id: 22, name: 'FII/DII Interest', score: s22, value: 'Increasing', threshold: '>15%' },
-            { id: 23, name: 'Price Momentum', score: s23, value: s23 > 7 ? 'Strong' : 'Weak', threshold: 'Bullish' },
-            { id: 24, name: 'Relative Strength', score: s24, value: 'High', threshold: 'Beat Index' },
-            { id: 25, name: 'Volume Patterns', score: s25, value: 'Accumulation', threshold: 'High Vol' }
-        ],
-        redFlags: pledged > 10 || r.debtToEquity > 2 ? ['High Promoter Pledge', 'Excessive Leverage'] : []
+        parameters,
+        redFlags: read('pledgedPercent') !== null && read('pledgedPercent') > 10
+            ? ['Promoter pledging exceeds 10%; verify against the latest filing.']
+            : [],
+        quarterlyDataPoints: validQuarterCount,
+        unavailableMetrics: unavailable
     };
 }
 
