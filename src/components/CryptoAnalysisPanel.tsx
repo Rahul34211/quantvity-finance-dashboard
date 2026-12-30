@@ -150,8 +150,10 @@ export function CryptoAnalysisPanel() {
 
                         <div className="mt-2 flex items-baseline justify-between">
                             <span className="text-xs font-mono text-slate-300">{asset.priceDisplay}</span>
-                            <span className={clsx("text-[10px]", asset.changePercent24h >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
-                                {asset.changePercent24h >= 0 ? '+' : ''}{asset.changePercent24h.toFixed(1)}%
+                            <span className={clsx("text-[10px]", asset.changePercent24h === null ? 'text-slate-500' :
+                                asset.changePercent24h >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+                                {asset.changePercent24h === null ? 'N/A' :
+                                    `${asset.changePercent24h >= 0 ? '+' : ''}${asset.changePercent24h.toFixed(1)}%`}
                             </span>
                         </div>
                     </button>
