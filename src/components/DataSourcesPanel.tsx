@@ -316,27 +316,42 @@ export function DataSourcesPanel() {
                     <div className="flex items-center justify-between">
                         <h2 className="font-bold text-sm">BSE Official Data Feed</h2>
                         <span className="text-[9px] px-2 py-1 rounded border border-amber-500/40 text-amber-300 bg-amber-500/10">
-                            {status?.bse?.status === 'CREDENTIALS_CONFIGURED_SCHEMA_PENDING' ? 'SCHEMA PENDING' : 'SUBSCRIPTION REQUIRED'}
+                            {status?.bse?.credentialsConfigured ? 'SCHEMA PENDING' : 'SUBSCRIPTION NOT CONFIGURED'}
                         </span>
                     </div>
                     <p className="text-[11px] text-slate-400">
-                        BSE’s self-service feed offers equity, derivatives, corporate and historical/reference data APIs. It is a subscription product, not an open MCP endpoint.
+                        No BSE subscription is configured yet. BSE is a licensed data feed, not an open MCP endpoint. Its portal advertises limited free-trial access for selected feeds, so request a trial and technical manual before paying.
                     </p>
                     <div className="rounded-lg border border-slate-700 bg-slate-950/70 p-3 text-[10px] text-slate-300 space-y-1">
-                        <div><span className="text-slate-500">KYC:</span> {status?.bse?.status || 'Waiting for access details'}</div>
+                        <div><span className="text-slate-500">Subscription:</span> Not purchased / not configured</div>
                         <div><span className="text-slate-500">Credentials:</span> {status?.bse?.credentialsConfigured ? 'Present (values are hidden)' : 'Not configured'}</div>
-                        <div><span className="text-slate-500">API:</span> Technical specification and response schema required before enabling requests.</div>
+                        <div><span className="text-slate-500">API:</span> Keep disabled until the plan-specific manual, schema and usage rights are confirmed.</div>
+                    </div>
+                    <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-[10px] space-y-2">
+                        <div className="font-bold text-primary">Ask BSE about these first</div>
+                        <div><span className="text-slate-300">1. Equity EOD + historical data</span><span className="text-slate-500"> — daily screening and validated backtests.</span></div>
+                        <div><span className="text-slate-300">2. Corporate data</span><span className="text-slate-500"> — financial results, shareholding, announcements and corporate actions.</span></div>
+                        <div><span className="text-slate-300">3. Delayed data</span><span className="text-slate-500"> — only if intraday monitoring is required.</span></div>
                     </div>
                     <ol className="list-decimal pl-4 text-[10px] text-slate-400 space-y-1">
-                        <li>Register and complete KYC with BSE.</li>
-                        <li>Select equity/corporate/historical plans and sign the data agreement.</li>
-                        <li>Obtain the API manual, base URL, auth mechanism and display/redistribution rights.</li>
-                        <li>Store credentials in the server secret manager, never in React or GitHub.</li>
+                        <li>Register and complete KYC on BSE's Self Data Feed portal.</li>
+                        <li>Request the selected-feed free trial and download the API/manual documents before payment.</li>
+                        <li>Ask for a quote for equity EOD/history and corporate data; add delayed data only if needed.</li>
+                        <li>Confirm in writing the rights for private research, derived metrics, backtesting/algorithm use, storage/retention and any public website display or redistribution.</li>
+                        <li>After choosing the plan, obtain the API base URL, authentication method, response samples, limits and coverage details.</li>
+                        <li>Only then configure credentials in the server secret manager. Never put secrets in React or GitHub.</li>
                     </ol>
-                    <a href="https://marketdata.bseindia.com/" target="_blank" rel="noreferrer"
-                        className="inline-flex items-center gap-2 text-xs text-primary hover:underline">
-                        Open BSE Self Data Feed
-                    </a>
+                    <div className="flex flex-wrap gap-x-4 gap-y-2">
+                        <a href="https://marketdata.bseindia.com/" target="_blank" rel="noreferrer"
+                            className="inline-flex items-center gap-2 text-xs text-primary hover:underline">
+                            Open BSE portal / request trial
+                        </a>
+                        <a href="https://www.bseindia.com/downloads1/Information_Products_Pricing_Sheet.pdf"
+                            target="_blank" rel="noreferrer"
+                            className="inline-flex items-center gap-2 text-xs text-slate-400 hover:underline">
+                            View BSE information-products tariff
+                        </a>
+                    </div>
                 </section>
 
                 <section className="rounded-xl border border-slate-700 bg-slate-900/60 p-4 space-y-3">
