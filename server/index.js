@@ -6,13 +6,12 @@ const path = require('path');
 const YahooFinance = require('yahoo-finance2').default;
 const screenerService = require('./screenerService');
 const { fetchFundamentals, generateValuation } = screenerService;
-const { getFIIDIIData, getBulkDeals, getInsiderTrades, getHedgeFundHoldings, generateSmartMoneySignals } = require('./smartMoneyService');
+const { getFIIDIIData, getBulkDeals, getInsiderTrades, generateSmartMoneySignals } = require('./smartMoneyService');
 const { getMarketNews, getNewsForSymbol, getAggregateSentiment } = require('./newsService');
-const { TOP_STOCKS, getAllSectors, getStocksBySector, searchStocks, getTopMovers, get52WeekHighLow, getPagedUniverse, initializeUniverse } = require('./stockUniverseService');
+const { getAllSectors, searchStocks, getTopMovers, getPagedUniverse, initializeUniverse } = require('./stockUniverseService');
 const { buffettAnalysis, jhunjhunwalaAnalysis, quantAnalysis, masterAnalysis, getTopPicks } = require('./legendaryStrategies');
 const { runBacktest } = require('./backtestService');
 const { generateDeepReport } = require('./services/reportGenerator');
-const { getLivePrice, bulkScrape } = require('./livePriceScraper');
 const { getEconomicCalendar } = require('./services/macroService');
 const { getOptionChain } = require('./services/optionsService');
 
