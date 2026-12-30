@@ -636,15 +636,13 @@ app.get('/api/stocks', async (req, res) => {
             }
         }
 
-        // Fill any missing symbols with cached/fallback reference quotes so UI never goes blank
-        const present = new Set(results.map(r => r && r.symbol).filter(Boolean));
-        uniqueSymbols.forEach(sym => {
-            if (!present.has(sym)) {
-                results.push(buildFallbackQuote(sym));
-            }
-        });
-
-        res.json(results);
+        // Missing quotes remain absent; static reference values are not market data.
+        res.json(results.filter(Boolean).map(quote => ({
+            ...quote,
+            dataStatus: quote.source === 'CACHE_FRESH' || quote.source === 'CACHE_STALE'
+                ? 'PROVIDER_CACHED'
+                : 'LIVE_PROVIDER'
+        })));
 
     } catch (error) {
         console.error(`Error fetching bulk quotes:`, error.message);
@@ -1047,59 +1045,20 @@ app.get('/api/smart-money/insider-trades', async (req, res) => {
 
 // Sentiment Timeline (24h Simulated)
 app.get('/api/sentiment/timeline', async (req, res) => {
-    // Simulate a 24-hour sentiment curve
-    // In production, this would query a timeseries DB
-    const points = [];
-    const now = new Date();
-    let sentiment = 0.2; // Starting sentiment
-
-    for (let i = 24; i >= 0; i--) {
-        const time = new Date(now.getTime() - i * 60 * 60 * 1000);
-
-        // Random walk
-        sentiment += (Math.random() - 0.5) * 0.4;
-        sentiment = Math.max(-1, Math.min(1, sentiment)); // Clamp -1 to 1
-
-        points.push({
-            time: time.toISOString(),
-            sentiment: parseFloat(sentiment.toFixed(2)),
-            niftyPrice: 24500 + (Math.random() - 0.5) * 200 + (sentiment * 100) // Correlate slightly
-        });
-    }
-
-    res.json({ timeline: points });
+    res.status(503).json({
+        timeline: [],
+        dataStatus: 'UNAVAILABLE',
+        warning: 'A verified timestamped news-sentiment and index-price series is not connected.'
+    });
 });
 
 // Analyst Consensus Ratings
 app.get('/api/analyst-ratings', async (req, res) => {
-    try {
-        // Generate consensus based on our internal models for top stocks
-        const topStocks = ['RELIANCE', 'HDFCBANK', 'INFY', 'TCS', 'ICICIBANK', 'SBIN', 'ITC', 'LVIC', 'TATAMOTORS'];
-
-        const ratings = await Promise.all(topStocks.map(async (sym) => {
-            const analysis = await masterAnalysis({ symbol: sym }, {}, null, { regularMarketPrice: 0 });
-            const score = analysis.consensus.score;
-
-            let rating = 'HOLD';
-            if (score > 80) rating = 'STRONG BUY';
-            else if (score > 60) rating = 'BUY';
-            else if (score < 40) rating = 'SELL';
-
-            return {
-                symbol: sym,
-                rating,
-                targetPrice: analysis.consensus.targetPrice || 0,
-                analystCount: 15 + Math.floor(Math.random() * 20),
-                buyCount: Math.floor(score / 100 * 35),
-                holdCount: Math.floor((100 - score) / 100 * 35),
-                sellCount: 5
-            };
-        }));
-
-        res.json(ratings);
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
+    res.status(503).json({
+        ratings: [],
+        dataStatus: 'UNAVAILABLE',
+        warning: 'No licensed broker-consensus, analyst-count or target-price data provider is connected.'
+    });
 });
 
 // =====================================================
@@ -2361,48 +2320,55 @@ app.get('/api/research/report/:symbol', async (req, res) => {
 app.get('/api/advisor/universe', async (req, res) => {
     try {
         const { strategy = 'balanced' } = req.query;
-        let universe = [];
-
         const deps = { yahooFinance, screenerService };
+        let picks = [];
+
         if (strategy === 'buffett') {
-            universe = await getTopPicks('buffett', 10, deps);
+            picks = await getTopPicks('buffett', 10, deps);
         } else if (strategy === 'jhunjhunwala') {
-            universe = await getTopPicks('jhunjhunwala', 10, deps);
+            picks = await getTopPicks('jhunjhunwala', 10, deps);
         } else if (strategy === 'quant') {
-            universe = await getTopPicks('quant', 10, deps);
+            picks = await getTopPicks('quant', 10, deps);
         } else {
-            // Balanced mix
-            const buffett = await getTopPicks('buffett', 5, deps);
-            const quant = await getTopPicks('quant', 5, deps);
-            universe = [...buffett, ...quant];
+            const [buffett, quant] = await Promise.all([
+                getTopPicks('buffett', 5, deps),
+                getTopPicks('quant', 5, deps)
+            ]);
+            picks = [...buffett, ...quant];
         }
 
-        // Add some basic metrics if missing
-        const results = await Promise.all(universe.map(async (item) => {
+        const seen = new Set();
+        const universe = [];
+        for (const pick of picks) {
+            if (!pick?.symbol || seen.has(pick.symbol)) continue;
+            seen.add(pick.symbol);
             try {
-                const sym = typeof item === 'string' ? item : item.symbol;
-                const quote = await fetchStockWithCoalescing(sym);
-                return {
-                    symbol: sym,
-                    name: quote.shortName || sym,
+                const quote = await fetchStockWithCoalescing(pick.symbol);
+                if (!quote || !Number.isFinite(quote.regularMarketPrice) || quote.regularMarketPrice <= 0) continue;
+                universe.push({
+                    symbol: pick.symbol,
+                    name: quote.shortName || pick.name || pick.symbol,
                     price: quote.regularMarketPrice,
-                    expectedReturn: 15 + Math.floor(Math.random() * 20),
-                    risk: Math.random() > 0.5 ? 1 : 2,
-                    sector: quote.sector || 'Diversified',
-                    signal: 'BUY'
-                };
-            } catch (e) {
-                console.warn(`[Advisor] Quote fetch failed for ${item?.symbol || item}:`, e.message);
-                return null;
+                    change: quote.regularMarketChangePercent ?? null,
+                    sector: quote.sector || pick.sector || 'Unknown',
+                    score: pick.score,
+                    signal: pick.recommendation,
+                    expectedReturn: null,
+                    risk: null,
+                    dataStatus: 'VERIFIED_QUOTE_AND_RULE_BASED_SIGNAL'
+                });
+            } catch (error) {
+                console.warn(`[Advisor] Skipping ${pick.symbol}: ${error.message}`);
             }
-        }));
+        }
 
-        const filteredResults = results.filter(Boolean);
-
-        console.log(`[Advisor] Generated universe with ${filteredResults.length} stocks`);
-        res.json({ universe: filteredResults });
+        res.json({
+            universe,
+            dataStatus: universe.length ? 'PARTIAL_REAL_DATA' : 'INSUFFICIENT_DATA',
+            warning: 'This list ranks rule-based strategy picks. It has no validated forward return or portfolio risk model.'
+        });
     } catch (error) {
-        console.error(`Advisor Universe Error:`, error);
+        console.error('Advisor Universe Error:', error.message);
         res.status(500).json({ error: error.message });
     }
 });
@@ -2428,41 +2394,11 @@ app.get('/api/backtest/:symbol', async (req, res) => {
 // =====================================================
 
 app.get('/api/sectors/rotation', async (req, res) => {
-    try {
-        const sectors = await getAllSectors();
-
-        // In a real app, this would calculate relative strength vs a benchmark (e.g. NIFTY)
-        // We simulate this by taking representative stocks from each sector
-        const rotationData = await Promise.all(sectors.map(async (sector) => {
-            const stocks = await getStocksBySector(sector);
-            const representativeStocks = stocks.slice(0, 3); // Top 3 per sector
-
-            // Calculate a synthetic performance
-            // Normally we'd fetch historical prices and calculate RS-Ratio and RS-Momentum
-            const seed = sector.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-            const rsRatio = 98 + (seed % 10); // 98 to 108
-            const rsMomentum = 98 + ((seed * 2) % 10); // 98 to 108
-
-            // Determine quadrant
-            let quadrant = 'Lagging';
-            if (rsRatio >= 100 && rsMomentum >= 100) quadrant = 'Leading';
-            else if (rsRatio >= 100 && rsMomentum < 100) quadrant = 'Weakening';
-            else if (rsRatio < 100 && rsMomentum >= 100) quadrant = 'Improving';
-
-            return {
-                sector,
-                rsRatio: parseFloat(rsRatio.toFixed(2)),
-                rsMomentum: parseFloat(rsMomentum.toFixed(2)),
-                quadrant,
-                performance1m: (seed % 15 - 5).toFixed(1) + '%', // -5 to 10%
-                topStocks: representativeStocks.map(s => s.symbol)
-            };
-        }));
-
-        res.json(rotationData);
-    } catch (e) {
-        res.status(500).json({ error: e.message });
-    }
+    res.status(503).json({
+        data: [],
+        dataStatus: 'UNAVAILABLE',
+        warning: 'Relative-strength ratio and momentum require verified sector-index and benchmark history. Demo values are not returned.'
+    });
 });
 
 // =====================================================
