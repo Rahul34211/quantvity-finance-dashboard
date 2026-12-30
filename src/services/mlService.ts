@@ -3,8 +3,8 @@ import * as tf from '@tensorflow/tfjs';
 export interface PredictionResult {
     historical: { time: string; price: number }[];
     predicted: { time: string; price: number }[];
-    confidence: number;
-    rmse: number;
+    confidence: null;
+    rmse: null;
 }
 
 export class MLService {
@@ -12,13 +12,22 @@ export class MLService {
     private static FORECAST = 7;  // 7 days forecast
 
     static async trainAndPredict(symbol: string, history: { date: string; close: number }[]): Promise<PredictionResult> {
-        if (history.length < 100) {
-            throw new Error('Insufficient historical data for deep learning (min 100 days)');
+        const cleanHistory = (history || [])
+            .filter(h => h && h.date && Number.isFinite(h.close) && h.close > 0)
+            .slice()
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+            .filter((item, index, list) => index === 0 || item.date !== list[index - 1].date);
+
+        if (cleanHistory.length < 100) {
+            throw new Error(`Insufficient verified historical observations for the experimental model: ${cleanHistory.length}; at least 100 are required.`);
         }
 
         // 1. Preprocess Data
-        const prices = history.map(h => h.close);
+        const prices = cleanHistory.map(h => h.close);
         const { normalized, min, max } = this.normalize(prices);
+        if (!normalized.every(Number.isFinite) || max <= min) {
+            throw new Error('Historical prices do not contain enough variation for model fitting.');
+        }
 
         // 2. Prepare Training Sets
         const { x, y } = this.createDataset(normalized, this.LOOKBACK);
@@ -75,18 +84,23 @@ export class MLService {
         model.dispose();
 
         // 7. Format Results
-        const lastDate = new Date(history[history.length - 1].date);
+        const lastDate = new Date(cleanHistory[cleanHistory.length - 1].date);
         const forecastDates = Array.from({ length: this.FORECAST }, (_, i) => {
             const d = new Date(lastDate);
-            d.setDate(d.getDate() + i + 1);
+            let steps = 0;
+            while (steps < i + 1) {
+                d.setDate(d.getDate() + 1);
+                const weekday = d.getDay();
+                if (weekday !== 0 && weekday !== 6) steps++;
+            }
             return d.toISOString().split('T')[0];
         });
 
         return {
-            historical: history.slice(-50).map(h => ({ time: h.date, price: h.close })),
+            historical: cleanHistory.slice(-50).map(h => ({ time: h.date, price: h.close })),
             predicted: forecastDates.map((date, i) => ({ time: date, price: predictedPrices[i] })),
-            confidence: 0.85, // Heuristic for now
-            rmse: 0.02
+            confidence: null,
+            rmse: null
         };
     }
 
