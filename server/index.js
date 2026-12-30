@@ -1209,7 +1209,7 @@ app.get('/api/predictions', async (req, res) => {
         // 2. Run FULL QuantEngine only for the first 5 visible stocks (for performance)
         // 3. Use simplified heuristics for the rest OR cache analysis server-side
 
-        // Let's implement full analysis but limit history depth to 100 days for speed
+        // Technical scores require at least 210 valid daily bars for the long-term trend.
 
         let quotes = [];
         try {
@@ -1244,8 +1244,6 @@ app.get('/api/predictions', async (req, res) => {
             let signal = 'INSUFFICIENT DATA';
             let modelScore = null;
             let reason = 'Waiting for valid daily history and technical calculations.';
-            let expectedPrice = null;
-            let netChangeForecast = null;
 
             try {
                 // Fetch enough calendar history for a 200-day moving average.
@@ -1260,7 +1258,7 @@ app.get('/api/predictions', async (req, res) => {
                         symbol: stock.symbol, name: stock.name, sector: stock.sector,
                         price: quote.regularMarketPrice, change: quote.regularMarketChangePercent || 0,
                         expectedPrice: null, expectedChangePercent: null,
-                        signal: 'INSUFFICIENT DATA', confidence: null,
+                        signal: 'INSUFFICIENT DATA', modelScore: null,
                         reason: `Only ${q.length} valid daily bars are available; at least 210 are required for the 200-day trend model.`
                     };
                 }
