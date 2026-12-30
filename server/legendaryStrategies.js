@@ -746,7 +746,7 @@ function masterAnalysis(stock, fundamentals, technicals, quote) {
             totalStrategies: 5,
             availableStrategies: availableCount,
             bestStrategy,
-            confidence: availableCount >= 4 ? 'MODEL COVERAGE: HIGH' : availableCount >= 3 ? 'MODEL COVERAGE: PARTIAL' : 'MODEL COVERAGE: INSUFFICIENT',
+            modelCoverage: availableCount >= 4 ? 'HIGH' : availableCount >= 3 ? 'PARTIAL' : 'INSUFFICIENT',
             keyInsights
         },
         dataQuality: {
