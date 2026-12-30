@@ -3,7 +3,6 @@ import {
     Activity, Calculator, Minus
 } from 'lucide-react';
 import { clsx } from 'clsx';
-import { OptionsEngine } from '../services/optionsPricingEngine';
 import type { OptionPricing } from '../services/optionsPricingEngine';
 
 interface OptionRow {
@@ -27,7 +26,7 @@ const ChainRow = memo(function ChainRow({
     row: OptionRow;
     spotPrice: number;
     showGreeks: boolean;
-    onSelect: (type: 'call' | 'put', strike: number, price: number) => void;
+    onSelect: (type: 'call' | 'put', strike: number, price: number, delta: number) => void;
 }) {
     const isATM = Math.abs(row.strike - spotPrice) < (spotPrice * 0.005);
     const isCallITM = row.strike < spotPrice;
@@ -42,7 +41,7 @@ const ChainRow = memo(function ChainRow({
             <div className={clsx(
                 "grid grid-cols-6 items-center text-right pr-4 border-r border-slate-800/50",
                 isCallITM ? "bg-primary/5" : ""
-            )} onClick={() => onSelect('call', row.strike, row.call.price)}>
+            )} onClick={() => onSelect('call', row.strike, row.call.price, row.call.greeks.delta)}>
                 {showGreeks ? (
                     <>
                         <span className="text-slate-400">{fmtGreeks(row.call.greeks.delta)}</span>
@@ -62,7 +61,7 @@ const ChainRow = memo(function ChainRow({
                         </span>
                         <span className="text-slate-500">{fmtNum(row.call.volume)}</span>
                         <span className="text-amber-400 font-mono">{row.call.iv.toFixed(1)}</span>
-                        <span className="text-slate-300">{fmtPrice(row.call.price * 0.15)}</span> {/* Mocking Change */}
+                        <span className="text-slate-300">—</span> {/* Mocking Change */}
                         <span className={clsx("font-bold font-mono text-sm", isCallITM ? "text-primary" : "text-slate-300")}>
                             {fmtPrice(row.call.price)}
                         </span>
@@ -82,7 +81,7 @@ const ChainRow = memo(function ChainRow({
             <div className={clsx(
                 "grid grid-cols-6 items-center text-left pl-4 border-l border-slate-800/50",
                 isPutITM ? "bg-primary/5" : ""
-            )} onClick={() => onSelect('put', row.strike, row.put.price)}>
+            )} onClick={() => onSelect('put', row.strike, row.put.price, row.put.greeks.delta)}>
                 {showGreeks ? (
                     <>
                         <span className={clsx("font-bold font-mono", isPutITM ? "text-primary" : "text-slate-300")}>
@@ -99,7 +98,7 @@ const ChainRow = memo(function ChainRow({
                         <span className={clsx("font-bold font-mono text-sm", isPutITM ? "text-primary" : "text-slate-300")}>
                             {fmtPrice(row.put.price)}
                         </span>
-                        <span className="text-slate-300">{fmtPrice(row.put.price * 0.12)}</span>
+                        <span className="text-slate-300">—</span>
                         <span className="text-amber-400 font-mono">{row.put.iv.toFixed(1)}</span>
                         <span className="text-slate-500">{fmtNum(row.put.volume)}</span>
                         <span className={clsx(row.put.changeoi > 0 ? "text-green-400" : "text-red-400")}>
@@ -158,11 +157,11 @@ const StrategyBuilder = memo(function StrategyBuilder({ selectedLegs, onRemove }
             </div>
 
             <div className="mt-3 flex gap-2">
-                <button className="flex-1 bg-primary hover:bg-primary/90 text-white py-1.5 rounded text-xs font-semibold transition-colors">
-                    Analyze Payoff
+                <button disabled className="flex-1 bg-slate-800 text-slate-500 py-1.5 rounded text-xs font-semibold cursor-not-allowed">
+                    Payoff analysis not implemented
                 </button>
-                <button className="flex-1 bg-slate-800 hover:bg-slate-700 text-white py-1.5 rounded text-xs font-semibold transition-colors">
-                    Execute Strategy
+                <button disabled className="flex-1 bg-slate-800 text-slate-500 py-1.5 rounded text-xs font-semibold cursor-not-allowed">
+                    Broker execution not connected
                 </button>
             </div>
         </div>
@@ -171,7 +170,9 @@ const StrategyBuilder = memo(function StrategyBuilder({ selectedLegs, onRemove }
 
 export default function OptionsChainPanel() {
     const [symbol, setSymbol] = useState('NIFTY');
-    const [spotPrice, setSpotPrice] = useState(24500);
+    const [spotPrice, setSpotPrice] = useState<number | null>(null);
+    const [chainStatus, setChainStatus] = useState('LOADING');
+    const [chainWarning, setChainWarning] = useState('Loading theoretical option values...');
     const [expiry, setExpiry] = useState(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0]);
     const [showGreeks, setShowGreeks] = useState(false);
     const [chain, setChain] = useState<OptionRow[]>([]);
@@ -181,22 +182,19 @@ export default function OptionsChainPanel() {
     useEffect(() => {
         const loadChain = async () => {
             try {
-                // Fetch from backend (which uses Yahoo/Simulation)
-                const response = await fetch(`/api/options/${symbol}`);
+                const response = await fetch(`/api/options/${symbol}?expiry=${encodeURIComponent(expiry)}`);
+                if (!response.ok) throw new Error(`Options service returned HTTP ${response.status}`);
                 const data = await response.json();
-                if (data.chain) {
-                    setChain(data.chain);
-                    setSpotPrice(data.spotPrice);
-                } else {
-                    // Client-side fallback if server fails significantly
-                    const data = OptionsEngine.generateChain(symbol, spotPrice, expiry);
-                    setChain(data);
-                }
+                setChain(Array.isArray(data.chain) ? data.chain : []);
+                setSpotPrice(Number.isFinite(data.spotPrice) ? data.spotPrice : null);
+                setChainStatus(data.dataStatus || 'UNAVAILABLE');
+                setChainWarning(data.warning || 'Option market data is unavailable.');
             } catch (e) {
                 console.error("Failed to load options chain:", e);
-                // Fallback
-                const data = OptionsEngine.generateChain(symbol, spotPrice, expiry);
-                setChain(data);
+                setChain([]);
+                setSpotPrice(null);
+                setChainStatus('UNAVAILABLE');
+                setChainWarning('Option data could not be loaded. No fallback prices are generated.');
             }
         };
 
@@ -206,14 +204,14 @@ export default function OptionsChainPanel() {
     }, [symbol, expiry]);
 
     // Handle adding legs
-    const handleSelect = (type: 'call' | 'put', strike: number, price: number) => {
+    const handleSelect = (type: 'call' | 'put', strike: number, price: number, delta: number) => {
         setSelectedLegs(prev => [...prev, {
             id: Date.now().toString(),
             type,
             strike,
             price,
             action: 'buy', // default to buy
-            delta: 0.5 // mock
+            delta
         }]);
     };
 
@@ -230,7 +228,7 @@ export default function OptionsChainPanel() {
                     {/* Symbol Selector */}
                     <div className="flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700">
                         <button className="px-3 py-1 bg-primary text-white rounded text-xs font-bold shadow-sm" onClick={() => setSymbol('NIFTY')}>NIFTY</button>
-                        <button className="px-3 py-1 text-slate-400 hover:text-white rounded text-xs font-medium transition-colors" onClick={() => { setSymbol('BANKNIFTY'); setSpotPrice(48000); }}>BANKNIFTY</button>
+                        <button className="px-3 py-1 text-slate-400 hover:text-white rounded text-xs font-medium transition-colors" onClick={() => setSymbol('BANKNIFTY')}>BANKNIFTY</button>
                     </div>
 
                     {/* Expiry Selector */}
@@ -251,10 +249,10 @@ export default function OptionsChainPanel() {
                 <div className="flex items-center gap-3">
                     <div className="text-right mr-4">
                         <div className="text-[10px] text-slate-500">Spot Price</div>
-                        <div className="text-sm font-bold text-white font-mono flex items-center gap-1">
-                            {spotPrice.toLocaleString()}
-                            <span className="text-green-400 text-xs">+125.40 (0.52%)</span>
+                        <div className="text-sm font-bold text-white font-mono">
+                            {spotPrice === null ? 'N/A' : spotPrice.toLocaleString()}
                         </div>
+                        <div className="text-[9px] text-amber-300">{chainStatus === 'THEORETICAL_MODEL' ? 'THEORETICAL MODEL' : chainStatus}</div>
                     </div>
 
                     <button
@@ -272,6 +270,11 @@ export default function OptionsChainPanel() {
                 </div>
             </div>
 
+            <div className="border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-[10px] text-amber-300">
+                {chainStatus === 'THEORETICAL_MODEL'
+                    ? 'Modelled Black-Scholes values only. IV is assumed at 15%; OI is illustrative and volume is not supplied. These are not exchange quotes.'
+                    : chainWarning}
+            </div>
             {/* Column Headers */}
             <div className="grid grid-cols-[1fr_80px_1fr] text-[10px] font-bold text-slate-500 bg-slate-900 border-b border-slate-800 py-2">
                 <div className="grid grid-cols-6 text-right pr-4">
@@ -321,7 +324,7 @@ export default function OptionsChainPanel() {
 
             {/* Chain Content */}
             <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#0d1117]">
-                {chain.map((row) => (
+                {chain.length > 0 && spotPrice !== null ? chain.map((row) => (
                     <ChainRow
                         key={row.strike}
                         row={row}
@@ -329,7 +332,9 @@ export default function OptionsChainPanel() {
                         showGreeks={showGreeks}
                         onSelect={handleSelect}
                     />
-                ))}
+                )) : (
+                    <div className="p-8 text-center text-sm text-slate-500">{chainWarning}</div>
+                )}
             </div>
 
             {/* Strategy Builder Panel */}
