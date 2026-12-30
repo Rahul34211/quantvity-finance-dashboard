@@ -22,6 +22,8 @@ interface NewsItem {
         label: string;
     };
     timestamp: string;
+    simulated?: boolean;
+    dataSource?: string;
 }
 
 export const IntelligenceHub = memo(function IntelligenceHub() {
@@ -217,6 +219,11 @@ export const IntelligenceHub = memo(function IntelligenceHub() {
                         {/* News Sentiment Tab */}
                         {activeTab === 'news' && (
                             <div className="space-y-2">
+                                {news.some(item => item.simulated) && (
+                                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[10px] text-amber-300">
+                                        DEMO HEADLINES: the RSS feed was unavailable. Static sample news is not current market information and is excluded from model sentiment.
+                                    </div>
+                                )}
                                 {news.length === 0 ? (
                                     <div className="text-center py-8 text-slate-500 text-sm">
                                         <Newspaper className="w-8 h-8 mx-auto mb-2 opacity-50" />
@@ -233,7 +240,7 @@ export const IntelligenceHub = memo(function IntelligenceHub() {
                                                 {item.sentiment && getSentimentBadge(item.sentiment)}
                                             </div>
                                             <div className="flex items-center justify-between mt-2">
-                                                <span className="text-[10px] text-slate-500">{item.source}</span>
+                                                <span className="text-[10px] text-slate-500">{item.source}{item.simulated ? ' • DEMO' : ''}</span>
                                                 <span className="text-[10px] text-slate-600">
                                                     {new Date(item.timestamp).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                                                 </span>
