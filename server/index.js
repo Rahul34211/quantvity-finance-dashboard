@@ -1,5 +1,6 @@
 const express = require('express');
 const cors = require('cors');
+const { RSI, EMA } = require('technicalindicators');
 const fs = require('fs');
 const path = require('path');
 const YahooFinance = require('yahoo-finance2').default;
@@ -1231,10 +1232,11 @@ app.get('/api/predictions', async (req, res) => {
                     name: stock.name,
                     price: 0,
                     change: 0,
-                    expectedPrice: 0,
-                    signal: 'NEUTRAL',
-                    confidence: 0,
-                    reason: 'Data Unavailable'
+                    expectedPrice: null,
+                    expectedChangePercent: null,
+                    signal: 'INSUFFICIENT DATA',
+                    confidence: null,
+                    reason: 'Verified quote or sufficient 200-day technical history is unavailable.'
                 };
             }
 
@@ -1242,13 +1244,13 @@ app.get('/api/predictions', async (req, res) => {
             let signal = 'HOLD';
             let confidence = 50;
             let reason = 'Consolidating';
-            let expectedPrice = quote.regularMarketPrice;
-            let netChangeForecast = 0;
+            let expectedPrice = null;
+            let netChangeForecast = null;
 
             try {
                 // Fetch brief history for analysis
                 const history = await yahooFinance.chart(mappedSym, { period1: new Date(Date.now() - 150 * 24 * 60 * 60 * 1000), interval: '1d' });
-                if (history && history.quotes && history.quotes.length > 30) {
+                if (history && history.quotes && history.quotes.length >= 210) {
                     const q = history.quotes.filter(x => x.close);
                     const engine = new QuantEngine(
                         q.map(x => x.close),
@@ -1262,15 +1264,11 @@ app.get('/api/predictions', async (req, res) => {
                     confidence = analysis.score;
                     reason = analysis.summary;
 
-                    // Forecast price (simple projection based on score)
-                    // Score 0 -> -2% week, Score 50 -> 0%, Score 100 -> +2% week
-                    const sentimentFactor = (analysis.score - 50) / 25; // -2 to +2
-                    netChangeForecast = sentimentFactor;
-                    expectedPrice = quote.regularMarketPrice * (1 + netChangeForecast / 100);
-
-                    // Use top strategy reason if available
-                    const bestStrat = analysis.strategies.sort((a, b) => b.confidence - a.confidence)[0];
+                    // This endpoint currently computes indicator-based direction only.
+                    // It does not have a validated forward-return model or price target.
+                    const bestStrat = analysis.strategies.slice().sort((a, b) => b.confidence - a.confidence)[0];
                     if (bestStrat) reason = bestStrat.reason;
+                    reason += ' Forward target unavailable: no out-of-sample forecast model is deployed.';
                 }
             } catch (err) {
                 // Fallback to simple logic if history fetch fails
@@ -1282,8 +1280,8 @@ app.get('/api/predictions', async (req, res) => {
                 sector: stock.sector,
                 price: quote.regularMarketPrice,
                 change: quote.regularMarketChangePercent || 0,
-                expectedPrice: parseFloat(expectedPrice.toFixed(2)),
-                expectedChangePercent: parseFloat(netChangeForecast.toFixed(2)),
+                expectedPrice: null,
+                expectedChangePercent: null,
                 signal,
                 confidence,
                 reason
@@ -1398,38 +1396,60 @@ app.get('/api/master-analysis/:symbol', async (req, res) => {
     try {
         const symbol = req.params.symbol;
         const mappedSym = mapSymbol(symbol);
-
-        // Fetch data in parallel
-        const [quote, fundamentals] = await Promise.all([
+        const [quote, fundamentals, history] = await Promise.all([
             yahooFinance.quote(mappedSym).catch(() => null),
-            fetchFundamentals(symbol).catch(() => ({ ratios: {} }))
+            fetchFundamentals(symbol).catch(() => ({ ratios: {} })),
+            yahooFinance.chart(mappedSym, {
+                period1: new Date(Date.now() - 500 * 24 * 60 * 60 * 1000),
+                interval: '1d'
+            }).catch(() => null)
         ]);
 
-        if (!quote) {
-            return res.status(404).json({ error: 'Market data not available' });
+        if (!quote || !Number.isFinite(quote.regularMarketPrice) || quote.regularMarketPrice <= 0) {
+            return res.status(404).json({ error: 'Verified market price is unavailable for this symbol.' });
         }
 
-        const liveStock = {
+        const bars = (history?.quotes || [])
+            .filter(q => q && Number.isFinite(q.close) && q.close > 0)
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+        let technicals = null;
+        if (bars.length >= 210) {
+            const closes = bars.map(q => q.close);
+            const rsiSeries = RSI.calculate({ values: closes, period: 14 });
+            const ema200Series = EMA.calculate({ values: closes, period: 200 });
+            const rsi = rsiSeries[rsiSeries.length - 1];
+            const ema200 = ema200Series[ema200Series.length - 1];
+            if (Number.isFinite(rsi) && Number.isFinite(ema200)) technicals = { rsi, ema200 };
+        }
+
+        const stock = {
             symbol,
             name: quote.shortName || symbol,
             price: quote.regularMarketPrice,
             change: quote.regularMarketChangePercent || 0,
             marketCap: quote.marketCap,
-            sector: quote.sector || 'Neutral'
+            sector: quote.sector || 'Unknown'
         };
+        const analysis = masterAnalysis(stock, fundamentals, technicals, quote);
 
-        // Standard technicals mock if missing
-        const technicals = { rsi: 50 };
-
-        const analysis = masterAnalysis(liveStock, fundamentals, technicals, quote);
-
-        res.json(analysis);
+        res.json({
+            symbol,
+            name: stock.name,
+            currentPrice: quote.regularMarketPrice,
+            dayChange: quote.regularMarketChangePercent,
+            consensus: analysis.consensus,
+            strategies: analysis.detailed,
+            detailedAnalysis: analysis.detailed,
+            dataQuality: analysis.dataQuality,
+            dataTimestamp: quote.regularMarketTime ? new Date(quote.regularMarketTime * 1000).toISOString() : null,
+            timestamp: new Date().toISOString()
+        });
     } catch (error) {
         console.error(`Error in master-analysis for ${req.params.symbol}:`, error.message);
         res.status(500).json({ error: error.message });
     }
 });
-
 // =====================================================
 // BULK ANALYSIS (CSV Upload)
 // =====================================================
@@ -2454,44 +2474,6 @@ app.get('/api/strategy/:type/recommendations', async (req, res) => {
         timestamp: new Date().toISOString(),
         recommendations: picks
     });
-});
-
-// Master analysis endpoint
-app.get('/api/master-analysis/:symbol', async (req, res) => {
-    try {
-        const { symbol } = req.params;
-
-        // Fetch all data in parallel for speed
-        const [fundamentals, quote] = await Promise.all([
-            fetchFundamentals(symbol).catch(() => ({})),
-            yahooFinance.quote(mapSymbol(symbol)).catch(() => null)
-        ]);
-
-        // Get stock from universe
-        const stock = TOP_STOCKS.find(s => s.symbol === symbol) || {
-            symbol,
-            name: quote?.shortName || symbol,
-            sector: 'Unknown',
-            price: quote?.regularMarketPrice || 0,
-            marketCap: quote?.marketCap || 0
-        };
-
-        const { consensus, detailed } = masterAnalysis(stock, fundamentals, null, quote);
-
-        res.json({
-            symbol,
-            name: stock.name,
-            currentPrice: quote?.regularMarketPrice,
-            dayChange: quote?.regularMarketChangePercent,
-            consensus,
-            strategies: detailed, // Legacy compatibility
-            detailedAnalysis: detailed, // Frontend expects this for AIInsights.tsx
-            timestamp: new Date().toISOString()
-        });
-    } catch (error) {
-        console.error(`Master analysis error:`, error.message);
-        res.status(500).json({ error: error.message });
-    }
 });
 
 // Get all strategy recommendations
