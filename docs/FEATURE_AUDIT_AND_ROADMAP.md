@@ -88,17 +88,36 @@ Therefore this project deliberately:
 - does not generate BUY/SELL recommendations from NSE MCP data; and
 - requires a separately licensed/authorised data source for any hosted customer-facing product.
 
-### BSE — production data requires a contract
+### BSE — subscription onboarding first; adapter stays disabled
 
-BSE's self-service data feed portal describes equity, equity-derivatives, corporate-data, indices and delayed-data API products. Its onboarding describes registration/KYC, plan selection, agreements and payment. BSE's actual base URL, authentication, payload schemas, permitted display, retention and redistribution rights depend on the chosen plan and must come from BSE's technical pack.
+No BSE Self Data Feed subscription or API credentials have been supplied. The BSE adapter therefore remains a disabled contract placeholder: it does not make requests, scrape BSE pages or guess a private endpoint.
 
-Implementation steps after access is granted:
-1. Confirm whether the contract is EOD, delayed, real-time, corporate data or a combination.
-2. Confirm internal/non-display and external display/redistribution rights for this website.
-3. Put the API base URL and secret in the hosting provider's secret manager.
-4. Map BSE security codes/ISINs to the canonical symbol master.
-5. Add schema validation, request quotas, source timestamps, corporate-action handling and provider-health alerts.
-6. Only then enable BSE quote/history/corporate endpoints.
+BSE's current Self Data Feed portal describes this onboarding sequence: register and complete KYC, select data plans, agree pricing/terms, then pay and receive access. The portal also advertises limited free-trial access for selected feeds so the structure can be assessed before subscribing. Start with the trial and technical pack rather than purchasing a broad real-time feed immediately.
+
+For Quantvity's current BUY/AVOID research workflow, the first BSE enquiry should be:
+1. Equity daily EOD and historical trade data, including available lookback, coverage, file/API delivery and corporate-action adjustments.
+2. Corporate data such as financial results, shareholding patterns, corporate announcements and corporate actions.
+3. Delayed market data only if intraday monitoring is a real requirement. Order-book depth and high-frequency snapshots are not a first requirement for an EOD research workflow.
+
+Before accepting a quote, tell BSE exactly how Quantvity will be used and obtain written confirmation of:
+- private/internal research and non-display use;
+- whether derived indicators, screening scores, backtests and algorithmic use are permitted;
+- permitted local/server storage, retention and historical downloads;
+- whether any data or derived outputs will be displayed to other users or on a public website/mobile app, and what redistribution licence that requires; and
+- user/device limits, refresh frequency, rate limits, service levels and permitted exchanges/segments.
+
+Do not assume that a feed subscription automatically permits public display, redistribution, model training or every form of algorithmic use. BSE's published information-products tariff distinguishes customer/product categories and lists a separate redistribution framework for open websites/mobile apps; verify the current commercial quote and contractual scope directly with BSE before payment.
+
+After access is granted:
+1. Obtain the plan-specific API manual, base URL, authentication flow, sample payloads and error/rate-limit guidance.
+2. Store the endpoint and secret in the hosting provider's secret manager, never in frontend code or Git.
+3. Map BSE security codes/ISINs to the canonical symbol master.
+4. Add schema validation, request quotas, source timestamps, freshness checks, corporate-action handling and provider-health alerts.
+5. Enable only the subscribed and permitted BSE endpoints.
+
+Official starting points:
+- Self Data Feed portal: https://marketdata.bseindia.com/
+- Information Products tariff sheet: https://www.bseindia.com/downloads1/Information_Products_Pricing_Sheet.pdf
 
 Do not scrape the BSE website or invent a private endpoint as a substitute for the contracted feed.
 
