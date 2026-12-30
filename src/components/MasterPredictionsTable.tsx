@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
     Search, ChevronLeft, ChevronRight, RefreshCw,
-    ArrowUpRight, ArrowDownRight, Minus, TrendingUp, AlertTriangle
+    TrendingUp, AlertTriangle
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { getPredictions } from '../services/apiService';
@@ -140,8 +140,8 @@ export default function MasterPredictionsTable() {
                                 <td className="p-3">
                                     <span className={clsx(
                                         "px-2 py-0.5 rounded text-[10px] font-bold border",
-                                        row.signal === 'BUY' ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" :
-                                            row.signal === 'SELL' ? "bg-rose-500/10 text-rose-400 border-rose-500/20" :
+                                        row.signal.includes('BUY') ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20" :
+                                            row.signal.includes('SELL') ? "bg-rose-500/10 text-rose-400 border-rose-500/20" :
                                                 "bg-slate-700/20 text-slate-400 border-slate-700/30"
                                     )}>
                                         {row.signal}
@@ -154,7 +154,7 @@ export default function MasterPredictionsTable() {
                                     <div className="text-[10px] text-slate-500 truncate max-w-[150px]">{row.name}</div>
                                 </td>
                                 <td className="p-3 text-right font-mono text-slate-300">
-                                    {row.price.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
+                                    {row.price > 0 ? row.price.toLocaleString('en-IN', { style: 'currency', currency: 'INR' }) : 'N/A'}
                                 </td>
                                 <td className="p-3 text-right font-mono font-bold">
                                     {row.expectedPrice === null ? 'Not validated' : row.expectedPrice.toLocaleString('en-IN', { style: 'currency', currency: 'INR' })}
