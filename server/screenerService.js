@@ -336,7 +336,10 @@ function generateValuation(metrics) {
 // Generate 5-year quarterly financial analysis
 function generate5YearAnalysis(metrics) {
     const quarters = Array.isArray(metrics?.quarters) ? metrics.quarters
-        .filter(q => q && Number.isFinite(Number(q.revenue)) && Number.isFinite(Number(q.netProfit)))
+        .filter(q => q &&
+            q.revenue !== null && q.revenue !== undefined &&
+            q.netProfit !== null && q.netProfit !== undefined &&
+            Number.isFinite(Number(q.revenue)) && Number.isFinite(Number(q.netProfit)))
         : [];
     const analysis = {
         quarters,
