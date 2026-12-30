@@ -243,196 +243,147 @@ async function fetchFundamentals(symbol) {
 
 // Generate valuation analysis
 function generateValuation(metrics) {
+    const ratios = metrics?.ratios || {};
+    const required = ['peRatio', 'roe', 'debtToEquity'];
+    const present = required.filter(key =>
+        ratios[key] !== null && ratios[key] !== undefined && Number.isFinite(Number(ratios[key]))
+    );
+    const growth = Number(ratios.profitCAGR10Y ?? ratios.profitCAGR5Y);
+    const hasGrowth = Number.isFinite(growth) &&
+        (ratios.profitCAGR10Y !== null && ratios.profitCAGR10Y !== undefined ||
+         ratios.profitCAGR5Y !== null && ratios.profitCAGR5Y !== undefined);
+
     const analysis = {
-        overallRating: 'HOLD',
-        confidence: 50,
-        riskReward: { ratio: '1:1', outcome: 'NEUTRAL', upside: 0, downside: 0 },
-        factors: []
+        overallRating: 'INSUFFICIENT DATA',
+        modelScore: null,
+        modelType: 'RULE_BASED_HEURISTIC',
+        dataStatus: 'INSUFFICIENT_VERIFIED_FUNDAMENTALS',
+        availableMetrics: present.length + (hasGrowth ? 1 : 0),
+        factors: [],
+        riskReward: null,
+        forwardTarget: null,
+        warning: 'This is a screening heuristic, not a target-price model or probability of profit.'
     };
 
-    const { ratios } = metrics;
+    // Require actual P/E, ROE, debt/equity and profit growth. Missing data is
+    // not assigned a neutral value, and no arbitrary target P/E is invented.
+    if (present.length < 3 || !hasGrowth || Number(ratios.peRatio) <= 0) {
+        return analysis;
+    }
+
     let score = 50;
+    const pe = Number(ratios.peRatio);
+    const roe = Number(ratios.roe);
+    const debtToEquity = Number(ratios.debtToEquity);
 
-    // PE Analysis
-    if (ratios.peRatio) {
-        if (ratios.peRatio < 15) {
-            score += 15;
-            analysis.factors.push({ factor: 'P/E Ratio', value: ratios.peRatio, signal: 'POSITIVE', reason: 'Attractively valued' });
-        } else if (ratios.peRatio > 50) {
-            score -= 15;
-            analysis.factors.push({ factor: 'P/E Ratio', value: ratios.peRatio, signal: 'NEGATIVE', reason: 'Expensive valuation' });
-        } else {
-            analysis.factors.push({ factor: 'P/E Ratio', value: ratios.peRatio, signal: 'NEUTRAL', reason: 'Fair valuation' });
-        }
-    }
-
-    // ROE Analysis
-    if (ratios.roe) {
-        if (ratios.roe > 20) {
-            score += 10;
-            analysis.factors.push({ factor: 'ROE', value: ratios.roe, signal: 'POSITIVE', reason: 'High return on equity' });
-        } else if (ratios.roe < 10) {
-            score -= 10;
-            analysis.factors.push({ factor: 'ROE', value: ratios.roe, signal: 'NEGATIVE', reason: 'Low returns on equity' });
-        }
-    }
-
-    // Profit Growth (CAGR) Analysis (10Y or 5Y)
-    const growth = ratios.profitCAGR10Y || ratios.profitCAGR5Y;
-    if (growth) {
-        if (growth > 20) {
-            score += 15;
-            analysis.factors.push({ factor: 'Profit Growth', value: growth, signal: 'POSITIVE', reason: 'Stellar long-term growth' });
-        } else if (growth > 12) {
-            score += 5;
-            analysis.factors.push({ factor: 'Profit Growth', value: growth, signal: 'POSITIVE', reason: 'Consistent growth' });
-        } else if (growth < 5) {
-            score -= 10;
-            analysis.factors.push({ factor: 'Profit Growth', value: growth, signal: 'NEGATIVE', reason: 'Stagnant growth' });
-        }
-
-        // PEG Ratio approximation (PE / Growth)
-        if (ratios.peRatio && growth > 0) {
-            const peg = ratios.peRatio / growth;
-            if (peg < 1) {
-                score += 10;
-                analysis.factors.push({ factor: 'PEG Ratio', value: peg.toFixed(2), signal: 'POSITIVE', reason: 'Undervalued relative to growth' });
-            } else if (peg > 3) {
-                score -= 5;
-                analysis.factors.push({ factor: 'PEG Ratio', value: peg.toFixed(2), signal: 'NEGATIVE', reason: 'Growth priced in premium' });
-            }
-        }
-    }
-
-    // Debt Analysis
-    if (ratios.debtToEquity !== null && ratios.debtToEquity !== undefined) {
-        if (ratios.debtToEquity < 0.5) {
-            score += 5;
-            analysis.factors.push({ factor: 'Debt/Equity', value: ratios.debtToEquity, signal: 'POSITIVE', reason: 'Low leverage' });
-        } else if (ratios.debtToEquity > 1.5) {
-            score -= 10;
-            analysis.factors.push({ factor: 'Debt/Equity', value: ratios.debtToEquity, signal: 'NEGATIVE', reason: 'High debt concern' });
-        }
-    }
-
-    // Risk-Reward Calculation (Simplified Model)
-    // Assume fair PE is 25 (average for growth market) or historical average (if we had it)
-    // Upside = (FairPE - CurrentPE) / CurrentPE (if undervalued)
-    // Downside = (CurrentPE - 15) / CurrentPE (if overvalued check downside to historic lows)
-
-    // Growth-adjusted Target PE
-    let targetPE = 20;
-    if (growth > 20) targetPE = 35;
-    else if (growth > 15) targetPE = 25;
-    else if (growth < 5) targetPE = 12;
-
-    const currentPE = ratios.peRatio || 25;
-    const potentialUpside = ((targetPE - currentPE) / currentPE) * 100;
-
-    if (potentialUpside > 30) {
-        analysis.riskReward = { ratio: '1:4', outcome: 'VERY FAVORABLE', upside: potentialUpside.toFixed(0) + '%', downside: 'Low' };
-        score += 10;
-    } else if (potentialUpside > 10) {
-        analysis.riskReward = { ratio: '1:2', outcome: 'FAVORABLE', upside: potentialUpside.toFixed(0) + '%', downside: 'Moderate' };
-        score += 5;
-    } else if (potentialUpside < -20) {
-        analysis.riskReward = { ratio: '3:1', outcome: 'UNFAVORABLE', upside: 'Limited', downside: Math.abs(potentialUpside).toFixed(0) + '%' };
-        score -= 10;
+    if (pe < 15) {
+        score += 15;
+        analysis.factors.push({ factor: 'P/E Ratio', value: pe, signal: 'POSITIVE', reason: 'Below the heuristic screening threshold; compare with sector and history.' });
+    } else if (pe > 50) {
+        score -= 15;
+        analysis.factors.push({ factor: 'P/E Ratio', value: pe, signal: 'NEGATIVE', reason: 'High valuation multiple; assess growth and sector context.' });
     } else {
-        analysis.riskReward = { ratio: '1:1', outcome: 'NEUTRAL', upside: 'Fair', downside: 'Fair' };
+        analysis.factors.push({ factor: 'P/E Ratio', value: pe, signal: 'NEUTRAL', reason: 'P/E is within the broad screening range.' });
     }
 
-    // Determine overall rating
-    analysis.confidence = Math.min(100, Math.max(0, score));
-
-    if (analysis.confidence >= 75) {
-        analysis.overallRating = 'STRONG BUY';
-    } else if (analysis.confidence >= 60) {
-        analysis.overallRating = 'BUY';
-    } else if (analysis.confidence <= 30) {
-        analysis.overallRating = 'STRONG SELL';
-    } else if (analysis.confidence <= 45) {
-        analysis.overallRating = 'SELL';
+    if (roe > 20) {
+        score += 10;
+        analysis.factors.push({ factor: 'ROE', value: roe, signal: 'POSITIVE', reason: 'High return on equity.' });
+    } else if (roe < 10) {
+        score -= 10;
+        analysis.factors.push({ factor: 'ROE', value: roe, signal: 'NEGATIVE', reason: 'Low return on equity.' });
     }
+
+    if (growth > 20) {
+        score += 15;
+        analysis.factors.push({ factor: 'Profit Growth', value: growth, signal: 'POSITIVE', reason: 'Strong reported historical profit growth.' });
+    } else if (growth > 12) {
+        score += 5;
+        analysis.factors.push({ factor: 'Profit Growth', value: growth, signal: 'POSITIVE', reason: 'Positive reported historical profit growth.' });
+    } else if (growth < 5) {
+        score -= 10;
+        analysis.factors.push({ factor: 'Profit Growth', value: growth, signal: 'NEGATIVE', reason: 'Weak reported historical profit growth.' });
+    }
+
+    const peg = growth > 0 ? pe / growth : null;
+    if (peg !== null && peg < 1) {
+        score += 10;
+        analysis.factors.push({ factor: 'PEG Ratio', value: Number(peg.toFixed(2)), signal: 'POSITIVE', reason: 'Low P/E relative to reported historical growth; not a forecast.' });
+    } else if (peg !== null && peg > 3) {
+        score -= 5;
+        analysis.factors.push({ factor: 'PEG Ratio', value: Number(peg.toFixed(2)), signal: 'NEGATIVE', reason: 'High P/E relative to reported historical growth.' });
+    }
+
+    if (debtToEquity < 0.5) {
+        score += 5;
+        analysis.factors.push({ factor: 'Debt/Equity', value: debtToEquity, signal: 'POSITIVE', reason: 'Low leverage under this screening threshold.' });
+    } else if (debtToEquity > 1.5) {
+        score -= 10;
+        analysis.factors.push({ factor: 'Debt/Equity', value: debtToEquity, signal: 'NEGATIVE', reason: 'High leverage under this screening threshold.' });
+    }
+
+    analysis.modelScore = Math.max(0, Math.min(100, score));
+    analysis.dataStatus = 'SCREENING_INPUTS_AVAILABLE';
+    if (analysis.modelScore >= 75) analysis.overallRating = 'STRONG BUY';
+    else if (analysis.modelScore >= 60) analysis.overallRating = 'BUY';
+    else if (analysis.modelScore <= 30) analysis.overallRating = 'STRONG SELL';
+    else if (analysis.modelScore <= 45) analysis.overallRating = 'SELL';
+    else analysis.overallRating = 'HOLD';
 
     return analysis;
 }
 
 // Generate 5-year quarterly financial analysis
 function generate5YearAnalysis(metrics) {
+    const quarters = Array.isArray(metrics?.quarters) ? metrics.quarters
+        .filter(q => q && Number.isFinite(Number(q.revenue)) && Number.isFinite(Number(q.netProfit)))
+        : [];
     const analysis = {
-        quarters: [],
+        quarters,
         annual: [],
-        verdict: 'HOLD',
-        score: 50,
-        growth: { revenue: 0, profit: 0, eps: 0 },
-        consistency: { revenue: 0, profit: 0 }
+        verdict: 'INSUFFICIENT DATA',
+        modelScore: null,
+        dataStatus: 'INSUFFICIENT_VERIFIED_QUARTERS',
+        growth: { revenue: null, profit: null, eps: null },
+        consistency: { revenue: null, profit: null }
     };
 
-    if (metrics.quarters && metrics.quarters.length > 0) {
-        // Use Real Data
-        analysis.quarters = metrics.quarters;
+    // Require at least 8 valid quarters before comparing year-over-year.
+    if (quarters.length < 8) return analysis;
 
-        // Calculate Growth Rates (Using first and last available point)
-        const startRev = analysis.quarters[0].revenue;
-        const endRev = analysis.quarters[analysis.quarters.length - 1].revenue;
-        const years = analysis.quarters.length / 4; // Approx years
+    const startRev = Number(quarters[0].revenue);
+    const endRev = Number(quarters[quarters.length - 1].revenue);
+    const startProfit = Number(quarters[0].netProfit);
+    const endProfit = Number(quarters[quarters.length - 1].netProfit);
+    const years = (quarters.length - 1) / 4;
 
-        if (startRev > 0 && years > 0) {
-            analysis.growth.revenue = ((Math.pow(endRev / startRev, 1 / years) - 1) * 100).toFixed(2);
-        }
-
-        const startProf = analysis.quarters[0].netProfit;
-        const endProf = analysis.quarters[analysis.quarters.length - 1].netProfit;
-        if (startProf > 0 && years > 0) {
-            analysis.growth.profit = ((Math.pow(endProf / startProf, 1 / years) - 1) * 100).toFixed(2);
-        }
-
-    } else {
-        // Fallback Simulation if extraction failed
-        const baseRevenue = metrics.ratios.marketCap ? metrics.ratios.marketCap * 0.2 : 1000;
-        const baseProfit = baseRevenue * 0.15;
-        // ... (Simulated data fill logic could remain as fallback, but for now we trust the scraper)
-        // If simulation is absolutely needed, we can keep the old loop here as an 'else' block.
-        const growthRate = 0.02;
-        for (let i = 0; i < 20; i++) {
-            const growthFactor = Math.pow(1 + growthRate, i);
-            const revenue = baseRevenue * growthFactor / 4;
-            const profit = baseProfit * growthFactor / 4;
-            analysis.quarters.push({
-                period: `Q${(i % 4) + 1} FY${21 + Math.floor(i / 4)}`,
-                revenue: revenue,
-                netProfit: profit,
-                eps: profit / 1000,
-                margin: (profit / revenue) * 100
-            });
-        }
+    if (startRev > 0 && endRev > 0 && years > 0) {
+        analysis.growth.revenue = Number(((Math.pow(endRev / startRev, 1 / years) - 1) * 100).toFixed(2));
+    }
+    if (startProfit > 0 && endProfit > 0 && years > 0) {
+        analysis.growth.profit = Number(((Math.pow(endProfit / startProfit, 1 / years) - 1) * 100).toFixed(2));
     }
 
-    // Score Calculation
     let score = 50;
-    const quarters = analysis.quarters;
-    if (quarters.length > 4) {
-        const lastQ = quarters[quarters.length - 1];
-        const prevQ = quarters[quarters.length - 5]; // YoY comparison (approx 4 quarters ago)
+    const lastQ = quarters[quarters.length - 1];
+    const priorYearQ = quarters[quarters.length - 5];
+    if (Number(lastQ.netProfit) > Number(priorYearQ.netProfit) * 1.15) score += 15;
+    else if (Number(lastQ.netProfit) > Number(priorYearQ.netProfit)) score += 5;
+    else score -= 10;
 
-        if (lastQ.netProfit > prevQ.netProfit * 1.15) score += 15; // >15% Profit Growth YoY
-        else if (lastQ.netProfit > prevQ.netProfit) score += 5;
-        else score -= 10;
+    if (Number(lastQ.revenue) > Number(priorYearQ.revenue) * 1.10) score += 10;
+    else if (Number(lastQ.revenue) < Number(priorYearQ.revenue)) score -= 5;
 
-        if (lastQ.revenue > prevQ.revenue * 1.10) score += 10; // >10% Revenue Growth YoY
-    }
+    if (Number.isFinite(Number(metrics?.ratios?.roe)) && Number(metrics.ratios.roe) > 15) score += 10;
+    if (Number.isFinite(Number(metrics?.ratios?.debtToEquity)) && Number(metrics.ratios.debtToEquity) < 0.5) score += 5;
 
-    // Fundamental Checks
-    if (metrics.ratios.roe > 15) score += 10;
-    if (metrics.ratios.debtToEquity < 0.5) score += 5;
-
-    // Verdict
-    analysis.score = Math.min(100, Math.max(0, parseInt(score)));
-    if (analysis.score >= 80) analysis.verdict = 'STRONG BUY';
-    else if (analysis.score >= 65) analysis.verdict = 'BUY';
-    else if (analysis.score <= 35) analysis.verdict = 'SELL';
-    else if (analysis.score <= 50) analysis.verdict = 'AVOID';
+    analysis.modelScore = Math.max(0, Math.min(100, score));
+    analysis.dataStatus = 'VERIFIED_QUARTERS_AVAILABLE';
+    if (analysis.modelScore >= 80) analysis.verdict = 'STRONG BUY';
+    else if (analysis.modelScore >= 65) analysis.verdict = 'BUY';
+    else if (analysis.modelScore <= 35) analysis.verdict = 'SELL';
+    else if (analysis.modelScore <= 50) analysis.verdict = 'AVOID';
+    else analysis.verdict = 'HOLD';
 
     return analysis;
 }
