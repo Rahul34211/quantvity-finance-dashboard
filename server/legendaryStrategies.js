@@ -427,28 +427,10 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
     const highPriority = fullUniverse.filter(s => topSymbols.has(s.symbol));
     const otherStocks = fullUniverse.filter(s => !topSymbols.has(s.symbol));
 
-    // Shuffle both lists independently first
-    for (let i = highPriority.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [highPriority[i], highPriority[j]] = [highPriority[j], highPriority[i]];
-    }
-
-    for (let i = otherStocks.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [otherStocks[i], otherStocks[j]] = [otherStocks[j], otherStocks[i]];
-    }
-
-    // Combine: Take 15 random Top Stocks + 35 random Other stocks = 50 total candidates
-    // This ensures we always look at some big names AND some unknowns, but never the SAME big names
+    // Deterministic bounded sample: 15 priority names plus up to 35
+    // additional listed symbols. The response is not a full-market scan.
     const scanList = [...highPriority.slice(0, 15), ...otherStocks.slice(0, 35)];
-
-    // Final shuffle of the combined list so we don't process all blue chips first
-    for (let i = scanList.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [scanList[i], scanList[j]] = [scanList[j], scanList[i]];
-    }
-
-    console.log(`[StrategyEngine] Scanning ${scanList.length} stocks (Priority: ${highPriority.length}, Random: 20)`);
+    console.log(`[StrategyEngine] Scanning up to ${scanList.length} stocks: 15 priority + up to 35 additional listings.`);
 
     // Process in larger batches for speed
     const BATCH_SIZE = 10; // Increased from 5
@@ -467,8 +449,13 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
                 // Fetch Data with stricter timeout (2s) and robust fallback
                 let quote = null;
                 try {
+                    const quoteSymbol = stock.exchange === 'BSE' && !stock.symbol.endsWith('.BO') && !stock.symbol.endsWith('.NS')
+                        ? `${stock.symbol}.BO`
+                        : stock.symbol.endsWith('.NS') || stock.symbol.endsWith('.BO')
+                            ? stock.symbol
+                            : `${stock.symbol}.NS`;
                     quote = await Promise.race([
-                        yahooFinance.quote(`${stock.symbol}.NS`).catch(() => null),
+                        yahooFinance.quote(quoteSymbol).catch(() => null),
                         new Promise(resolve => setTimeout(() => resolve(null), 2500))
                     ]);
                 } catch (e) {
@@ -479,7 +466,7 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
                 if (!quote) {
                     try {
                         const { getLivePrice } = require('./livePriceScraper');
-                        const liveData = await getLivePrice(`${stock.symbol}.NS`);
+                        const liveData = await getLivePrice(quoteSymbol);
                         if (liveData) {
                             quote = {
                                 symbol: liveData.symbol,
@@ -529,9 +516,7 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
                     case 'buffett': analysis = buffettAnalysis(liveStock, fundamentals); break;
                     case 'jhunjhunwala': analysis = jhunjhunwalaAnalysis(liveStock, fundamentals); break;
                     case 'quant': {
-                        const mappedSymbol = stock.symbol.endsWith('.NS') || stock.symbol.endsWith('.BO')
-                            ? stock.symbol
-                            : `${stock.symbol}.NS`;
+                        const mappedSymbol = quoteSymbol;
                         const historical = await yahooFinance.chart(mappedSymbol, {
                             period1: new Date(Date.now() - 500 * 24 * 60 * 60 * 1000),
                             interval: '1d'
