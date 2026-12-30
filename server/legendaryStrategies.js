@@ -171,34 +171,39 @@ function quantAnalysis(stock, technicals, quote) {
         sector: stock.sector
     };
 
-    const rsi = technicals?.rsi || 50;
-    // 1. RSI
-    if (rsi < 30) {
-        analysis.score += 15;
-        analysis.signals.push('RSI Oversold (Potential Bounce)');
-    } else if (rsi > 70) {
-        analysis.score -= 10;
-        analysis.signals.push('RSI Overbought (Risk of pullback)');
+    // A valid 200-day trend requires actual historical indicator values.
+    // Never substitute a percentage of today's price for an EMA.
+    const rsi = Number.isFinite(technicals?.rsi) ? technicals.rsi : null;
+    const ema200 = Number.isFinite(technicals?.ema200) ? technicals.ema200 : null;
+    const price = Number.isFinite(quote?.regularMarketPrice) ? quote.regularMarketPrice : stock.price;
+
+    if (rsi === null || ema200 === null || !Number.isFinite(price) || price <= 0) {
+        analysis.reasons.push('Insufficient verified technical history: RSI and a calculated 200-day EMA are required.');
+        analysis.signals.push('No trade signal: missing technical inputs');
+        return analysis;
     }
 
-    // 2. Trend (Price vs EMA)
-    const price = quote?.regularMarketPrice || stock.price;
-    // Mock technicals if missing
-    const ema200 = price * 0.95;
+    if (rsi < 30) {
+        analysis.score += 15;
+        analysis.signals.push('RSI Oversold (potential bounce; confirm trend)');
+    } else if (rsi > 70) {
+        analysis.score -= 10;
+        analysis.signals.push('RSI Overbought (pullback risk)');
+    }
 
     if (price > ema200) {
         analysis.score += 10;
-        analysis.signals.push('Trading above 200 EMA (Long-term Uptrend)');
+        analysis.signals.push('Trading above calculated 200-day EMA');
     } else {
         analysis.score -= 10;
+        analysis.signals.push('Trading below calculated 200-day EMA');
     }
 
-    // 3. Momentum (Volume)
-    if (quote?.regularMarketVolume && quote?.averageVolume) {
-        if (quote.regularMarketVolume > quote.averageVolume * 1.5 && quote.regularMarketChangePercent > 0) {
-            analysis.score += 10;
-            analysis.signals.push('High Volume Breakout');
-        }
+    if (quote?.regularMarketVolume && quote?.averageVolume &&
+        quote.regularMarketVolume > quote.averageVolume * 1.5 &&
+        quote.regularMarketChangePercent > 0) {
+        analysis.score += 10;
+        analysis.signals.push('High-volume positive session');
     }
 
     analysis.score = Math.max(0, Math.min(100, analysis.score));
@@ -206,10 +211,7 @@ function quantAnalysis(stock, technicals, quote) {
     else if (analysis.score >= 60) analysis.recommendation = 'BUY';
     else if (analysis.score <= 40) analysis.recommendation = 'SELL';
 
-    if (analysis.signals.length > 0) {
-        analysis.reasons.push(analysis.signals[0]);
-    }
-
+    if (analysis.signals.length > 0) analysis.reasons.push(analysis.signals[0]);
     return analysis;
 }
 
@@ -504,20 +506,11 @@ async function scanUniverse(strategyType, { yahooFinance, screenerService }) {
                         console.warn(`[StrategyEngine] Screener failed for ${stock.symbol}`);
                     }
 
-                    // Fallback to synthetic/cached fundamentals to ensure analysis doesn't return 0
-                    if (!fundamentals || fundamentals.error || !fundamentals.ratios || Object.keys(fundamentals.ratios).length === 0) {
-                        fundamentals = {
-                            ratios: {
-                                roe: 15 + Math.random() * 5,
-                                roce: 18 + Math.random() * 5,
-                                peRatio: 20 + Math.random() * 10,
-                                debtToEquity: 0.2 + Math.random() * 0.5,
-                                profitCAGR5Y: 12 + Math.random() * 8,
-                                opm: 15 + Math.random() * 10,
-                                promoterHolding: 50 + Math.random() * 15
-                            },
-                            synthetic: true
-                        };
+                    // Do not score a company using invented fundamentals.
+                    if (!fundamentals || fundamentals.error || !fundamentals.ratios ||
+                        Object.keys(fundamentals.ratios).length === 0) {
+                        console.warn(`[StrategyEngine] Skipping ${stock.symbol}: verified fundamentals unavailable.`);
+                        return null;
                     }
                 }
 
@@ -599,12 +592,10 @@ async function getTopPicks(strategy, limit = 10, dependencies) {
 
         let data = await scanUniverse(key, dependencies);
 
-        // CRITICAL FIX: If scan yields too few results, merge with fallback stocks
+        // Return only stocks supported by the current data scan.
+        // A short list is preferable to fabricated or stale BUY recommendations.
         if (data.length < 5) {
-            console.warn(`[StrategyEngine] Only ${data.length} stocks found, merging with fallback universe`);
-            const existingSymbols = new Set(data.map(s => s.symbol));
-            const fallbackNeeded = FALLBACK_DIVERSIFIED_STOCKS.filter(s => !existingSymbols.has(s.symbol));
-            data = [...data, ...fallbackNeeded].slice(0, 15);
+            console.warn(`[StrategyEngine] Only ${data.length} stocks passed the verified-data checks.`);
         }
 
         // Update Cache if valid key
@@ -617,8 +608,8 @@ async function getTopPicks(strategy, limit = 10, dependencies) {
         return data.slice(0, limit);
     } catch (e) {
         console.error(`GetTopPicks failed for ${key}:`, e.message);
-        // Return fallback instead of empty array
-        return FALLBACK_DIVERSIFIED_STOCKS.slice(0, limit);
+        // Fail closed instead of returning hard-coded BUY picks.
+        return [];
     }
 }
 
@@ -671,19 +662,17 @@ async function getInvestmentUniverse(dependencies) {
     allPicks.forEach(pick => {
         if (!seen.has(pick.symbol)) {
             seen.add(pick.symbol);
-            const twoMonthCAGR = calculateTwoMonthCAGR(pick.score);
-            const predictedPrice2M = Math.round(pick.price * (1 + twoMonthCAGR / 100));
-
             universe.push({
                 symbol: pick.symbol,
                 name: pick.name,
                 price: pick.price,
-                sector: 'Market Equity',
+                sector: pick.sector || 'Market Equity',
                 signal: pick.recommendation,
-                expectedReturn: (pick.score / 5), // Annual alignment with score
-                twoMonthCAGR: twoMonthCAGR,
-                predictedPrice2M: predictedPrice2M,
-                cagrChangeReason: getTwoMonthReason(pick.score, twoMonthCAGR),
+                score: pick.score,
+                expectedReturn: null,
+                twoMonthCAGR: null,
+                predictedPrice2M: null,
+                cagrChangeReason: 'No validated forward-return model is available.',
                 risk: pick.score > 80 ? 1 : 2
             });
         }
