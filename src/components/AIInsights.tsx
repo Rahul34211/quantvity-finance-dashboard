@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { type Stock } from '../services/mockData'; // Keeping for type, though we fetch real data
 import { getMasterAnalysis } from '../services/apiService';
 import { clsx } from 'clsx';
-import { TrendingUp, RefreshCw, AlertTriangle, Target, Award, Brain, BarChart3, Globe, Zap } from 'lucide-react';
+import { TrendingUp, RefreshCw, AlertTriangle, Award, Brain, BarChart3, Globe } from 'lucide-react';
 
 interface AIInsightsProps {
     stock: Stock;
