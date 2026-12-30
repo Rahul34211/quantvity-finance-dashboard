@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { createChart, ColorType, LineSeries, AreaSeries } from 'lightweight-charts';
+import { createChart, ColorType, LineSeries } from 'lightweight-charts';
 import { Brain, TrendingUp, AlertCircle, Play, Loader2 } from 'lucide-react';
 import { getStockHistory } from '../services/apiService';
 import { MLService, type PredictionResult } from '../services/mlService';
@@ -72,34 +72,7 @@ export function MLPricePredictor({ symbol }: MLPricePredictorProps) {
             lineStyle: 2, // Dashed
         });
 
-        const confidenceArea = chart.addSeries(AreaSeries, {
-            topColor: 'rgba(245, 158, 11, 0.2)',
-            bottomColor: 'rgba(245, 158, 11, 0.05)',
-            lineColor: 'transparent',
-        });
 
-        // Set data
-        historicalSeries.setData(result.historical.map(h => ({
-            time: h.time as any,
-            value: h.price
-        })));
-
-        const lastHistorical = result.historical[result.historical.length - 1];
-        const forecastData = [
-            { time: lastHistorical.time as any, value: lastHistorical.price },
-            ...result.predicted.map(p => ({
-                time: p.time as any,
-                value: p.price
-            }))
-        ];
-
-        predictedSeries.setData(forecastData);
-
-        // Confidence bands (simplified)
-        confidenceArea.setData(forecastData.map((d, i) => ({
-            time: d.time,
-            value: d.value * (1 + (i * 0.01)) // Widening uncertainty
-        })));
 
         chart.timeScale().fitContent();
         chartRef.current = chart;
@@ -127,7 +100,7 @@ export function MLPricePredictor({ symbol }: MLPricePredictorProps) {
                     </div>
                     <div>
                         <h3 className="text-sm font-bold text-slate-200">AI Price Forecast</h3>
-                        <p className="text-[10px] text-slate-500 uppercase font-semibold">Deep Learning LSTM Model</p>
+                        <p className="text-[10px] text-amber-300 uppercase font-semibold">Experimental LSTM • Not out-of-sample validated</p>
                     </div>
                 </div>
                 {!result && !training && (
@@ -151,7 +124,7 @@ export function MLPricePredictor({ symbol }: MLPricePredictorProps) {
                         </div>
                         <div className="text-center">
                             <p className="text-sm font-bold text-white">Training Neural Network...</p>
-                            <p className="text-[10px] text-slate-400 mt-1 max-w-[200px]">Analyzing 500+ data points using proprietary LSTM architecture</p>
+                            <p className="text-[10px] text-slate-400 mt-1 max-w-[220px]">Fitting a browser model to historical prices. No independent holdout or walk-forward test has been run.</p>
                         </div>
                     </div>
                 )}
@@ -176,7 +149,7 @@ export function MLPricePredictor({ symbol }: MLPricePredictorProps) {
                         </div>
                         <h4 className="text-slate-400 font-medium mb-2">No Forecast Data</h4>
                         <p className="text-xs text-slate-500 max-w-[250px]">
-                            Generated on-demand using browser-based training. Click "Generate Forecast" to begin.
+                            On-demand experimental model output only. It is not used in the stock recommendation or trade decision.
                         </p>
                     </div>
                 )}
@@ -187,23 +160,22 @@ export function MLPricePredictor({ symbol }: MLPricePredictorProps) {
                 />
             </div>
 
-            {/* Footer Metrics */}
+            {/* Validation status, not a fake reliability score */}
             {result && (
                 <div className="px-4 py-3 bg-slate-950/50 border-t border-slate-800 grid grid-cols-3 gap-4">
                     <div className="flex flex-col">
-                        <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Reliability</span>
-                        <div className="flex items-center gap-2 mt-0.5">
-                            <span className="text-sm font-bold text-emerald-400">{(result.confidence * 100).toFixed(0)}%</span>
-                        </div>
+                        <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Validation</span>
+                        <span className="text-sm font-bold text-amber-300 mt-0.5">Not tested</span>
                     </div>
                     <div className="flex flex-col">
-                        <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Model RMSE</span>
-                        <span className="text-sm font-bold text-slate-200 mt-0.5">{result.rmse.toFixed(4)}</span>
+                        <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Out-of-sample RMSE</span>
+                        <span className="text-sm font-bold text-slate-400 mt-0.5">N/A</span>
                     </div>
                     <div className="flex flex-col">
                         <span className="text-[10px] text-slate-500 font-bold uppercase tracking-wider">Horizon</span>
-                        <span className="text-sm font-bold text-amber-400 mt-0.5">7 Trading Days</span>
+                        <span className="text-sm font-bold text-amber-400 mt-0.5">7 weekdays*</span>
                     </div>
+                    <div className="col-span-3 text-[9px] text-slate-500">*Weekends excluded; exchange holidays are not. Forecast values are experimental and not a buy/sell signal.</div>
                 </div>
             )}
         </div>
