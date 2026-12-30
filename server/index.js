@@ -668,115 +668,12 @@ app.get('/api/search', async (req, res) => {
 // SECTOR STOCK ANALYSIS with Recommendations
 // =====================================================
 
-app.get('/api/stocks/sector-analysis', async (req, res) => {
-    try {
-        const cacheKey = 'sector-analysis';
-        const cached = apiResponseCache.get(cacheKey);
-        if (cached && (Date.now() - cached.timestamp < RESPONSE_TTL.SECTOR_ANALYSIS)) {
-            return res.json(cached.data);
-        }
-
-        // Get all sectors and their stocks
-        const sectors = await getAllSectors();
-        const sectorData = [];
-
-        // Increase limit slightly to ensure major sectors like Financial Services are included
-        for (const sectorName of sectors.slice(0, 12)) {
-            const sectorStocks = await getStocksBySector(sectorName);
-            const stocksWithAnalysis = [];
-
-            // Analyze top 6 stocks per sector using coalesced fetch
-            const analysisPromises = sectorStocks.slice(0, 6).map(async (stock) => {
-                try {
-                    const quote = await fetchStockWithCoalescing(stock.symbol);
-
-                    if (quote && quote.regularMarketPrice) {
-                        // Generate recommendation using momentum and fundamentals
-                        let recommendation = 'HOLD';
-                        let confidence = 60;
-                        const reasons = [];
-
-                        const price = quote.regularMarketPrice;
-                        const change = quote.regularMarketChangePercent || 0;
-                        const fiftyDay = quote.fiftyDayAverage || price;
-                        const twoHundredDay = quote.twoHundredDayAverage || price;
-
-                        // Price momentum scoring
-                        let score = 50;
-                        if (price > fiftyDay) { score += 10; reasons.push('Above 50-day MA'); }
-                        if (price > twoHundredDay) { score += 10; reasons.push('Above 200-day MA'); }
-                        if (fiftyDay > twoHundredDay) { score += 10; reasons.push('Golden cross pattern'); }
-                        if (change > 1) { score += 5; reasons.push('Positive momentum'); }
-                        if (change < -1) { score -= 5; reasons.push('Negative pressure'); }
-
-                        // Valuation scoring
-                        const pe = quote.trailingPE || 0;
-                        if (pe > 0 && pe < 15) { score += 10; reasons.push('Attractive valuation'); }
-                        else if (pe > 30) { score -= 5; reasons.push('Premium valuation'); }
-
-                        // Determine recommendation
-                        if (score >= 75) { recommendation = 'BUY'; confidence = 80; }
-                        else if (score >= 60) { recommendation = 'BUY'; confidence = 70; }
-                        else if (score <= 35) { recommendation = 'SELL'; confidence = 70; }
-                        else { recommendation = 'HOLD'; confidence = 60; }
-
-                        // Calculate 1-week estimated price using momentum
-                        const weeklyMomentum = change * 5 * 0.3;  // Dampened weekly projection
-                        const estimatedPriceWeek = price * (1 + weeklyMomentum / 100);
-                        const priceChangeWeek = ((estimatedPriceWeek - price) / price) * 100;
-
-                        stocksWithAnalysis.push({
-                            symbol: stock.symbol,
-                            name: stock.name || quote.shortName || stock.symbol,
-                            sector: sectorName,
-                            currentPrice: price,
-                            change: quote.regularMarketChange || 0,
-                            changePercent: change,
-                            recommendation,
-                            confidence,
-                            estimatedPriceWeek: parseFloat(estimatedPriceWeek.toFixed(2)),
-                            priceChangeWeek: parseFloat(priceChangeWeek.toFixed(2)),
-                            reasons: reasons.slice(0, 3)
-                        });
-                    }
-                } catch (stockError) {
-                    console.warn(`Error analyzing ${stock.symbol}:`, stockError.message);
-                }
-            });
-
-            await Promise.all(analysisPromises);
-
-            if (stocksWithAnalysis.length > 0) {
-                // Determine sector sentiment
-                const buyCount = stocksWithAnalysis.filter(s => s.recommendation === 'BUY').length;
-                const sellCount = stocksWithAnalysis.filter(s => s.recommendation === 'SELL').length;
-                let sectorRecommendation = 'NEUTRAL';
-                if (buyCount > stocksWithAnalysis.length / 2) sectorRecommendation = 'BULLISH';
-                else if (sellCount > stocksWithAnalysis.length / 2) sectorRecommendation = 'BEARISH';
-
-                sectorData.push({
-                    sector: sectorName,
-                    stocks: stocksWithAnalysis,
-                    sectorRecommendation
-                });
-            }
-        }
-
-        const finalResult = {
-            sectors: sectorData,
-            timestamp: new Date().toISOString()
-        };
-
-        apiResponseCache.set('sector-analysis', {
-            data: finalResult,
-            timestamp: Date.now()
-        });
-
-        res.json(finalResult);
-    } catch (error) {
-        console.error('Sector analysis error:', error.message);
-        res.status(500).json({ error: error.message });
-    }
+app.get('/api/stocks/sector-analysis', (req, res) => {
+    res.status(503).json({
+        sectors: [],
+        dataStatus: 'UNAVAILABLE',
+        warning: 'Verified sector-index and benchmark history are not connected. No estimated weekly prices or generated BUY/SELL recommendations are returned.'
+    });
 });
 
 // =====================================================
