@@ -1235,15 +1235,15 @@ app.get('/api/predictions', async (req, res) => {
                     expectedPrice: null,
                     expectedChangePercent: null,
                     signal: 'INSUFFICIENT DATA',
-                    confidence: null,
+                    modelScore: null,
                     reason: 'Verified quote or sufficient 200-day technical history is unavailable.'
                 };
             }
 
             // Perform Quant Analysis
-            let signal = 'HOLD';
-            let confidence = 50;
-            let reason = 'Consolidating';
+            let signal = 'INSUFFICIENT DATA';
+            let modelScore = null;
+            let reason = 'Waiting for valid daily history and technical calculations.';
             let expectedPrice = null;
             let netChangeForecast = null;
 
@@ -1273,13 +1273,15 @@ app.get('/api/predictions', async (req, res) => {
                 );
                 const analysis = engine.runAnalysis();
                 signal = analysis.overallSignal.replace('_', ' ');
-                confidence = analysis.score;
+                modelScore = analysis.score;
                 reason = analysis.summary;
                 const bestStrat = analysis.strategies.slice().sort((a, b) => b.confidence - a.confidence)[0];
                 if (bestStrat) reason = bestStrat.reason;
                 reason += ' Forward target unavailable: no out-of-sample forecast model is deployed.';
             } catch (err) {
-                // Fallback to simple logic if history fetch fails
+                signal = 'INSUFFICIENT DATA';
+                modelScore = null;
+                reason = `Technical analysis unavailable: ${err.message}`;
             }
 
             return {
@@ -1291,7 +1293,7 @@ app.get('/api/predictions', async (req, res) => {
                 expectedPrice: null,
                 expectedChangePercent: null,
                 signal,
-                confidence,
+                modelScore,
                 reason
             };
         }));
