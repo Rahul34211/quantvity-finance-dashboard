@@ -7,10 +7,11 @@ class BacktestEngine {
         // Ensure chronological order (oldest first)
         this.history = history.slice().sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
-        this.closes = this.history.map(d => d.close || d.Close);
-        this.highs = this.history.map(d => d.high || d.High);
-        this.lows = this.history.map(d => d.low || d.Low);
-        this.dates = this.history.map(d => d.date || d.Date);
+        this.closes = this.history.map(d => d.close ?? d.Close);
+        this.opens = this.history.map(d => d.open ?? d.Open ?? d.close ?? d.Close);
+        this.highs = this.history.map(d => d.high ?? d.High);
+        this.lows = this.history.map(d => d.low ?? d.Low);
+        this.dates = this.history.map(d => d.date ?? d.Date);
     }
 
     static calculateMetrics(equityCurve, trades, initialCapital) {
@@ -101,126 +102,135 @@ class BacktestEngine {
     }
 
     run(config) {
-        const { initialCapital, strategyId, commissionPercent, slippagePercent } = config;
+        const {
+            initialCapital,
+            strategyId,
+            commissionPercent = 0,
+            slippagePercent = 0
+        } = config || {};
 
-        // 1. Pre-calculate Indicators
+        if (!Number.isFinite(initialCapital) || initialCapital <= 0) {
+            throw new Error('Initial capital must be a positive finite number.');
+        }
+        if (!Number.isFinite(commissionPercent) || commissionPercent < 0 ||
+            !Number.isFinite(slippagePercent) || slippagePercent < 0 || slippagePercent >= 100) {
+            throw new Error('Commission and slippage must be valid non-negative percentages.');
+        }
+        if (this.closes.length < 202) {
+            throw new Error('At least 202 historical daily bars are required for the 200-day indicator warm-up.');
+        }
+
+        const validHistory = this.history.every((bar, index) => {
+            const open = Number(this.opens[index]);
+            const high = Number(this.highs[index]);
+            const low = Number(this.lows[index]);
+            const close = Number(this.closes[index]);
+            const date = new Date(this.dates[index]).getTime();
+            return Number.isFinite(date) && Number.isFinite(open) && open > 0 &&
+                Number.isFinite(high) && Number.isFinite(low) && Number.isFinite(close) &&
+                close > 0 && high >= Math.max(open, close) && low <= Math.min(open, close);
+        });
+        if (!validHistory) throw new Error('Historical OHLC data contains invalid or missing observations.');
+
         const indicators = this.calculateIndicators();
-
         let cash = initialCapital;
         let equity = initialCapital;
         let position = null;
-
         const trades = [];
         const equityCurve = [];
         const logs = [];
-
-        // Start after indicators stabilize (e.g. 200 days for EMA200)
         const startIndex = 200;
 
-        for (let i = startIndex; i < this.closes.length; i++) {
-            const currentPrice = this.closes[i];
-            const currentDate = this.dates[i];
+        // Signal is calculated after session i has closed. Entry/exit is executed
+        // at the next session's open (with slippage), avoiding same-bar look-ahead.
+        for (let signalIndex = startIndex; signalIndex < this.closes.length - 1; signalIndex++) {
+            const executionIndex = signalIndex + 1;
+            const signal = this.getSignal(strategyId, signalIndex, indicators);
+            const executionOpen = this.opens[executionIndex];
+            const executionDate = this.dates[executionIndex];
+            const executionPrice = Number(executionOpen);
 
-            // Generate Signal
-            const signal = this.getSignal(strategyId, i, indicators);
+            if (!Number.isFinite(executionPrice) || executionPrice <= 0) continue;
 
-            // Execution Logic
-            if (position) {
-                // Check Exit Conditions (Stop Loss, Take Profit, or Reverse Signal)
-                let shouldExit = false;
-                let exitReason = '';
+            if (position && position.type === 'LONG' &&
+                (signal === 'SELL' || signal === 'STRONG_SELL')) {
+                const exitPrice = executionPrice * (1 - slippagePercent / 100);
+                const commission = (exitPrice * position.quantity) * (commissionPercent / 100);
+                const grossPnl = (exitPrice - position.entryPrice) * position.quantity;
+                const netPnl = grossPnl - commission - (position.entryCommission || 0);
 
-                if (position.type === 'LONG') {
-                    if (signal === 'SELL' || signal === 'STRONG_SELL') {
-                        shouldExit = true;
-                        exitReason = 'Signal Reversal';
-                    }
-                }
-
-                if (shouldExit) {
-                    const exitPrice = currentPrice * (1 - slippagePercent / 100); // Slippage on exit
-                    const commission = (exitPrice * position.quantity) * (commissionPercent / 100);
-
-                    const grossPnl = (exitPrice - position.entryPrice) * position.quantity;
-                    const netPnl = grossPnl - commission - (position.entryCommission || 0);
-
-                    cash += (exitPrice * position.quantity) - commission;
-
-                    trades.push({
-                        entryDate: position.entryDate,
-                        exitDate: currentDate,
-                        type: position.type,
-                        entryPrice: position.entryPrice,
-                        exitPrice: exitPrice,
-                        quantity: position.quantity,
-                        pnl: netPnl,
-                        pnlPercent: (netPnl / (position.entryPrice * position.quantity)) * 100,
-                        reason: exitReason,
-                        holdingPeriodDays: i - position.entryIndex
-                    });
-
-                    position = null;
-                }
+                cash += (exitPrice * position.quantity) - commission;
+                trades.push({
+                    entryDate: position.entryDate,
+                    exitDate: executionDate,
+                    type: position.type,
+                    entryPrice: position.entryPrice,
+                    exitPrice,
+                    quantity: position.quantity,
+                    pnl: netPnl,
+                    pnlPercent: (netPnl / (position.entryPrice * position.quantity)) * 100,
+                    reason: 'Signal Reversal (next-session open)',
+                    holdingPeriodDays: executionIndex - position.entryIndex
+                });
+                logs.push({ date: executionDate, action: 'SELL', price: exitPrice, reason: signal });
+                position = null;
             }
 
-            // Entry Logic
-            if (!position) {
-                if (signal === 'BUY' || signal === 'STRONG_BUY') {
-                    // Calculate sizing (e.g., 95% of available cash)
-                    const amountToInvest = cash * 0.95;
-                    const entryPrice = currentPrice * (1 + slippagePercent / 100); // Slippage on buy
-                    const quantity = Math.floor(amountToInvest / entryPrice);
+            if (!position && (signal === 'BUY' || signal === 'STRONG_BUY')) {
+                const entryPrice = executionPrice * (1 + slippagePercent / 100);
+                const amountToInvest = cash * 0.95;
+                const quantity = Math.floor(amountToInvest / entryPrice);
 
-                    if (quantity > 0) {
-                        const commission = (entryPrice * quantity) * (commissionPercent / 100);
-                        cash -= (entryPrice * quantity) + commission;
-
+                if (quantity > 0) {
+                    const commission = (entryPrice * quantity) * (commissionPercent / 100);
+                    const totalCost = (entryPrice * quantity) + commission;
+                    if (totalCost <= cash) {
+                        cash -= totalCost;
                         position = {
                             type: 'LONG',
-                            quantity: quantity,
-                            entryPrice: entryPrice,
+                            quantity,
+                            entryPrice,
                             entryCommission: commission,
-                            entryDate: currentDate,
-                            entryIndex: i
+                            entryDate: executionDate,
+                            entryIndex: executionIndex
                         };
+                        logs.push({ date: executionDate, action: 'BUY', price: entryPrice, reason: signal });
                     }
                 }
             }
 
-            // Mark to Market
-            let currentPositionValue = 0;
-            if (position) {
-                currentPositionValue = position.quantity * currentPrice;
-            }
-            equity = cash + currentPositionValue;
-            equityCurve.push({ date: currentDate, equity, value: equity }); // 'value' for frontend compat
+            // Mark holdings to this execution session's close, not its open.
+            equity = cash + (position ? position.quantity * this.closes[executionIndex] : 0);
+            equityCurve.push({ date: executionDate, equity, value: equity });
         }
 
-        // Close final position
+        // Liquidate any remaining position at the final observed close and include
+        // the exit costs in the final equity point and trade record.
         if (position) {
-            const i = this.closes.length - 1;
-            const currentPrice = this.closes[i];
-            const exitPrice = currentPrice * (1 - slippagePercent / 100);
+            const finalIndex = this.closes.length - 1;
+            const finalClose = this.closes[finalIndex];
+            const exitPrice = finalClose * (1 - slippagePercent / 100);
             const commission = (exitPrice * position.quantity) * (commissionPercent / 100);
-            const netPnl = ((exitPrice - position.entryPrice) * position.quantity) - commission - (position.entryCommission || 0);
-
+            const netPnl = ((exitPrice - position.entryPrice) * position.quantity) -
+                commission - (position.entryCommission || 0);
             cash += (exitPrice * position.quantity) - commission;
             trades.push({
                 entryDate: position.entryDate,
-                exitDate: this.dates[i],
+                exitDate: this.dates[finalIndex],
                 type: position.type,
                 entryPrice: position.entryPrice,
-                exitPrice: exitPrice,
+                exitPrice,
                 quantity: position.quantity,
                 pnl: netPnl,
                 pnlPercent: (netPnl / (position.entryPrice * position.quantity)) * 100,
-                reason: 'Backtest End',
-                holdingPeriodDays: i - position.entryIndex
+                reason: 'Backtest End (final close)',
+                holdingPeriodDays: finalIndex - position.entryIndex
             });
+            logs.push({ date: this.dates[finalIndex], action: 'SELL', price: exitPrice, reason: 'Backtest End' });
             equity = cash;
             if (equityCurve.length > 0) {
                 equityCurve[equityCurve.length - 1] = {
-                    date: this.dates[i],
+                    date: this.dates[finalIndex],
                     equity,
                     value: equity
                 };
@@ -232,7 +242,9 @@ class BacktestEngine {
             trades,
             metrics: BacktestEngine.calculateMetrics(equityCurve, trades, initialCapital),
             equityCurve,
-            logs
+            logs,
+            executionModel: 'SIGNAL_AFTER_CLOSE_EXECUTE_NEXT_SESSION_OPEN',
+            dataPoints: this.history.length
         };
     }
 
