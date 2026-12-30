@@ -107,3 +107,37 @@ This branch improves web hosting compatibility, but it is **not yet ready for a 
 - Strategy scores are screening heuristics, not validated probabilities or guaranteed returns. Forward price targets are intentionally unavailable until an out-of-sample model is validated.
 
 Do not expose the current API publicly with real user portfolios until authentication, authorization, persistent storage, rate limiting, audit logging, and a security review are completed.
+
+---
+
+## Market Data Connections
+
+Open **Tools → Data Sources** in the web application.
+
+### NSE official MCP (local research only)
+
+The repository includes `.mcp.json` with the two official NSE MCP endpoints for a local MCP-capable developer client:
+
+- `https://mcp.nseindia.in/bhavcopy/cm/mcp` — historical/EOD Bhavcopy.
+- `https://mcp.nseindia.in/cmmkt/mcp` — delayed CM market snapshots.
+
+For the website's local research panel, set both environment flags in the process that starts the dev server:
+
+**PowerShell**
+```powershell
+$env:NSE_MCP_ENABLED="true"
+$env:NSE_MCP_PERSONAL_RESEARCH_ONLY="true"
+npm run dev:web
+```
+
+The web route is disabled in production. NSE says this public MCP data is for informational/learning use, not commercial redistribution, trading/investment advice or algorithm/model training. Quantvity deliberately keeps it outside all recommendation, ML and backtest logic. Review the official terms before using it.
+
+### BSE official data
+
+BSE's self-data feed requires registration/KYC, a selected subscription plan, a data agreement and provider-issued API details. The BSE adapter remains disabled until the plan-specific technical specification and permitted display/redistribution rights are available. Put credentials in the deployment secret manager; do not commit them.
+
+### Screener.in
+
+Screener documents Premium CSV export and does not provide a public developer API. Export a CSV manually, then use **Data Sources → Import Screener CSV**. The preview is parsed in the browser only and is cleared when the page is refreshed. No scraping, session-cookie use or server-side CSV storage is implemented.
+
+See [the provider integration plan](docs/FEATURE_AUDIT_AND_ROADMAP.md#bse--nse--screenerin-integration-plan) for licensing boundaries and the production integration sequence.
