@@ -1,7 +1,8 @@
 // API Service for communicating with the backend
-// Dynamic API Base for local network support
-const API_HOST = window.location.hostname;
-export const API_BASE = `http://${API_HOST}:3001/api`;
+// Same-origin by default: works behind the Vite proxy in development and
+// behind the Express static host in production. Set VITE_API_BASE_URL only
+// when the API is intentionally deployed on a separate trusted origin.
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || '/api';
 
 // ============ CLIENT-SIDE CACHING & DEDUPLICATION ============
 
