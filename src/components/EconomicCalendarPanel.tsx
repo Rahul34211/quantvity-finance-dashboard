@@ -393,23 +393,12 @@ export function EconomicCalendarPanel() {
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <button
-                            onClick={() => {
-                                setLoading(true);
-                                setTimeout(() => {
-                                    setEvents(generateMockEvents().map(event => ({ ...event, simulated: true })));
-                                    setDataStatus('SIMULATED');
-                                    setLoading(false);
-                                }, 500);
-                            }}
-                            className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors"
-                        >
-                            <RefreshCw className={clsx("w-4 h-4", loading && "animate-spin")} />
-                        </button>
-                    </div>
+                    <div className="text-[9px] text-slate-500">Official macro data provider not connected</div>
                 </div>
 
+                <div className="mb-3 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[10px] text-amber-300">
+                    Demo placeholders: event dates, impact labels and headline indicator values are generated examples, not official economic releases. They are not used in stock signals.
+                </div>
                 {/* Key Indicators */}
                 <div className="grid grid-cols-6 gap-2 mb-4">
                     {KEY_INDICATORS.map((indicator, i) => (
