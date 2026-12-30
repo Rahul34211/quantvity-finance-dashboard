@@ -273,7 +273,7 @@ export function DataSourcesPanel() {
                                 NSE_MCP_ENABLED=true<br />
                                 NSE_MCP_PERSONAL_RESEARCH_ONLY=true
                             </div>
-                            Set these in your local .env only. The connector is always disabled when NODE_ENV=production.
+                            Set these as process environment variables before starting the local dev server. See README for the PowerShell commands. The connector is always disabled when NODE_ENV=production.
                         </div>
                     )}
                     <button onClick={loadNseTools} disabled={!nseEnabled || nseLoading}
