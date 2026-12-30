@@ -42,6 +42,7 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
     const [analyzing, setAnalyzing] = useState(false);
     const [strategy, setStrategy] = useState<'balanced' | 'buffett' | 'jhunjhunwala' | 'quant'>('balanced');
     const [remoteUniverse, setRemoteUniverse] = useState<any[]>([]);
+    const [advisorNotice, setAdvisorNotice] = useState('');
 
     // Fetch dynamic universe from server strategy engine
     const fetchUniverse = async () => {
@@ -79,6 +80,7 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
             return;
         }
 
+        setAdvisorNotice('');
         setAnalyzing(true);
 
         setTimeout(() => { // Simulate computation delay for UX
@@ -95,6 +97,9 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
 
             // Filter eligible stocks
             const eligibleStocks = stockUniverse.filter(s => {
+                // Portfolio suitability cannot be estimated without a verified
+                // risk metric. Unknown risk is not silently treated as low risk.
+                if (!Number.isFinite(s.risk)) return false;
                 if (riskProfile === 'conservative' && s.risk > 1) return false;
                 if (s.price > budgetAmount * 0.4) return false;
                 return true;
@@ -105,8 +110,14 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
             let remainingBudget = budgetAmount;
             const maxStocks = Math.min(eligibleStocks.length, riskProfile === 'aggressive' ? 6 : riskProfile === 'moderate' ? 8 : 10);
 
-            const sortedCandidates = [...eligibleStocks].sort((a, b) => (b.score || 0) - (a.score || 0));
+            if (maxStocks === 0) {
+                setSuggestion(null);
+                setAdvisorNotice('No portfolio was generated. The current scan has no verified volatility, drawdown or liquidity risk score. A model score alone is not enough to size a portfolio.');
+                setAnalyzing(false);
+                return;
+            }
 
+            const sortedCandidates = [...eligibleStocks].sort((a, b) => (b.score || 0) - (a.score || 0));
             const perStockBudget = budgetAmount / maxStocks;
             const usedSectors = new Set<string>();
 
@@ -136,6 +147,14 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
 
                 remainingBudget -= amount;
                 usedSectors.add(stock.sector);
+            }
+
+            // Do not emit an empty or zero-weight allocation plan.
+            if (allocations.length === 0) {
+                setSuggestion(null);
+                setAdvisorNotice('No allocation met the current price and diversification constraints. No trade plan was generated.');
+                setAnalyzing(false);
+                return;
             }
 
             // Calculate weights
@@ -276,6 +295,14 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                         Market data unavailable. Please wait or refresh.
                     </div>
                 )}
+                <div className="text-[10px] text-amber-300">
+                    Portfolio risk suitability is not currently validated. No recommendation is made without verified risk inputs.
+                </div>
+                {advisorNotice && (
+                    <div className="rounded border border-amber-500/30 bg-amber-500/10 p-3 text-[10px] text-amber-300">
+                        {advisorNotice}
+                    </div>
+                )}
             </div>
 
             {/* Results */}
@@ -289,28 +316,12 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                                 <TrendingUp className="w-20 h-20" />
                             </div>
 
-                            {/* SVG Sparkline Background */}
-                            <div className="absolute inset-x-0 bottom-0 h-16 opacity-20 pointer-events-none">
-                                <svg className="w-full h-full" preserveAspectRatio="none" viewBox="0 0 100 20">
-                                    <path
-                                        d="M0,20 Q10,18 20,15 T40,12 T60,8 T80,5 T100,2 L100,20 L0,20 Z"
-                                        fill="url(#grad)"
-                                        className="animate-pulse"
-                                    />
-                                    <defs>
-                                        <linearGradient id="grad" x1="0%" y1="0%" x2="0%" y2="100%">
-                                            <stop offset="0%" stopColor="#6366f1" />
-                                            <stop offset="100%" stopColor="transparent" />
-                                        </linearGradient>
-                                    </defs>
-                                </svg>
-                            </div>
 
 
                             <div className="flex flex-col gap-1 relative z-10">
                                 <div className="text-[10px] font-black text-indigo-400 uppercase tracking-widest flex items-center gap-2">
                                     <Activity className="w-3 h-3" />
-                                    5-Year Compounded Return
+                                    Forward return forecast
                                 </div>
                                 <div className="flex items-end gap-3">
                                     <div className="text-3xl font-black text-white tracking-tighter">
@@ -321,7 +332,7 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                                     </div>
                                 </div>
                                 <div className="text-[9px] text-slate-500 font-bold max-w-xs leading-tight">
-                                    Allocation uses the selected risk filter and model score; no return is promised.
+                                    Risk suitability is not calculated. A model score is not a risk rating or expected return.
                                 </div>
                             </div>
                         </div>
@@ -366,13 +377,13 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                                 <div className="font-mono font-bold text-sm text-emerald-400">Not validated</div>
                             </div>
                             <div className="bg-slate-900/60 rounded-xl border border-slate-700/30 p-2.5 hover:border-amber-500/30 transition-colors">
-                                <div className="text-[8px] text-slate-500 uppercase tracking-widest font-black mb-1">Volatility</div>
+                                <div className="text-[8px] text-slate-500 uppercase tracking-widest font-black mb-1">Selected profile</div>
                                 <div className={clsx(
                                     "font-black text-[10px] uppercase",
                                     suggestion.riskLevel === 'CONSERVATIVE' ? 'text-emerald-400' :
                                         suggestion.riskLevel === 'AGGRESSIVE' ? 'text-rose-400' : 'text-amber-400'
                                 )}>
-                                    {suggestion.riskLevel === 'CONSERVATIVE' ? 'Low' : suggestion.riskLevel === 'MODERATE' ? 'Med' : 'High'}
+                                    {suggestion.riskLevel}
                                 </div>
                             </div>
                         </div>
@@ -394,7 +405,7 @@ export function InvestmentAdvisor({ onSelectStock }: Props) {
                         {/* Stock Allocations */}
                         <div className="space-y-1.5">
                             <div className="text-[9px] font-black text-slate-500 uppercase tracking-wider flex items-center gap-1.5 opacity-70">
-                                <Target className="w-3 h-3" /> Alpha Picks
+                                <Target className="w-3 h-3" /> Screening candidates
                             </div>
                             <div className="grid grid-cols-1 gap-1.5">
                                 {suggestion.allocations.map((alloc) => (
