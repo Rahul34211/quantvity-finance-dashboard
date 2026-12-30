@@ -142,7 +142,7 @@ class BacktestEngine {
                     const commission = (exitPrice * position.quantity) * (commissionPercent / 100);
 
                     const grossPnl = (exitPrice - position.entryPrice) * position.quantity;
-                    const netPnl = grossPnl - commission; // Note: entry commission already paid from cash
+                    const netPnl = grossPnl - commission - (position.entryCommission || 0);
 
                     cash += (exitPrice * position.quantity) - commission;
 
@@ -179,6 +179,7 @@ class BacktestEngine {
                             type: 'LONG',
                             quantity: quantity,
                             entryPrice: entryPrice,
+                            entryCommission: commission,
                             entryDate: currentDate,
                             entryIndex: i
                         };
@@ -201,7 +202,7 @@ class BacktestEngine {
             const currentPrice = this.closes[i];
             const exitPrice = currentPrice * (1 - slippagePercent / 100);
             const commission = (exitPrice * position.quantity) * (commissionPercent / 100);
-            const netPnl = ((exitPrice - position.entryPrice) * position.quantity) - commission;
+            const netPnl = ((exitPrice - position.entryPrice) * position.quantity) - commission - (position.entryCommission || 0);
 
             cash += (exitPrice * position.quantity) - commission;
             trades.push({
@@ -217,6 +218,13 @@ class BacktestEngine {
                 holdingPeriodDays: i - position.entryIndex
             });
             equity = cash;
+            if (equityCurve.length > 0) {
+                equityCurve[equityCurve.length - 1] = {
+                    date: this.dates[i],
+                    equity,
+                    value: equity
+                };
+            }
         }
 
         return {
