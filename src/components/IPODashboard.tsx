@@ -28,6 +28,7 @@ interface IPO {
 
 export function IPODashboard() {
     const [ipos, setIpos] = useState<IPO[]>([]);
+    const [dataWarning, setDataWarning] = useState('Official IPO and subscription data provider is not connected.');
     const [loading, setLoading] = useState(false);
     const [filter, setFilter] = useState<'ALL' | 'OPEN' | 'UPCOMING' | 'CLOSED'>('ALL');
 
@@ -42,12 +43,16 @@ export function IPODashboard() {
             // Backend /api/ipo returns a flat array of enhanced IPO objects
             if (Array.isArray(data)) {
                 setIpos(data);
+                setDataWarning('');
             } else {
                 console.warn("Unexpected IPO data format", data);
                 setIpos([]);
+                setDataWarning(data?.warning || 'Official IPO feed unavailable.');
             }
         } catch (error) {
             console.error("Failed to fetch IPOs", error);
+            setIpos([]);
+            setDataWarning('Official IPO, GMP and subscription data could not be loaded. No sample values are shown.');
         }
         setLoading(false);
     };
