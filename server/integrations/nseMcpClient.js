@@ -94,7 +94,7 @@ function createNseMcpClient(fetchImpl = globalThis.fetch) {
     async function withSession(server, callback) {
         const endpoint = NSE_ENDPOINTS[server];
         if (!endpoint) throw new Error('Unknown NSE MCP server.');
-        const session = { id: null, protocolVersion: MCP_PROTOCOL_VERSION };
+        const session = { id: null, protocolVersion: null, initialized: false };
         let requestId = 0;
 
         async function send(message) {
@@ -103,7 +103,9 @@ function createNseMcpClient(fetchImpl = globalThis.fetch) {
                 'Content-Type': 'application/json'
             };
             if (session.id) headers['Mcp-Session-Id'] = session.id;
-            if (session.protocolVersion) headers['MCP-Protocol-Version'] = session.protocolVersion;
+            if (session.initialized && session.protocolVersion) {
+                headers['MCP-Protocol-Version'] = session.protocolVersion;
+            }
 
             const response = await fetchImpl(endpoint, {
                 method: 'POST',
@@ -138,6 +140,7 @@ function createNseMcpClient(fetchImpl = globalThis.fetch) {
         }
         session.protocolVersion = initialized.result.protocolVersion;
         session.id = initialized.result.sessionId || session.id || null;
+        session.initialized = true;
 
         await send({
             jsonrpc: '2.0',
