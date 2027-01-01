@@ -155,7 +155,7 @@ const ChartCell = memo(function ChartCell({
 
             {/* Chart Content */}
             <div className="flex-1 min-h-0">
-                <MainChart />
+                <MainChart symbol={cell.symbol} compact={true} />
             </div>
         </div>
     );
