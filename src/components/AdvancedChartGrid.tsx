@@ -2,7 +2,7 @@ import { useState, useCallback, memo } from 'react';
 import {
     LayoutGrid, Maximize2, Minimize2, X, Plus,
     Grid2X2, Grid3X3, Rows, Columns, RefreshCw,
-    TrendingUp, Settings, ChevronDown
+    TrendingUp, ChevronDown
 } from 'lucide-react';
 import { clsx } from 'clsx';
 import { MainChart } from './MainChartV2';
@@ -155,7 +155,7 @@ const ChartCell = memo(function ChartCell({
 
             {/* Chart Content */}
             <div className="flex-1 min-h-0">
-                <MainChart symbol={cell.symbol} compact={true} />
+                <MainChart />
             </div>
         </div>
     );
