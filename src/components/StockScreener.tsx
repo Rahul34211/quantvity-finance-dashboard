@@ -318,9 +318,13 @@ export function StockScreener({ onSelectStock }: StockScreenerProps) {
                                         {stock.prediction ? (
                                             <div className="flex flex-col items-end">
                                                 <span className="text-xs font-mono text-slate-200">₹{stock.prediction.target}</span>
-                                                <span className={clsx("text-[9px]", stock.prediction.percent >= 0 ? "text-emerald-500" : "text-rose-500")}>
-                                                    {stock.prediction.percent > 0 ? '+' : ''}{stock.prediction.percent}%
-                                                </span>
+                                                {stock.prediction.percent != null ? (
+                                                    <span className={clsx("text-[9px]", stock.prediction.percent >= 0 ? "text-emerald-500" : "text-rose-500")}>
+                                                        {stock.prediction.percent > 0 ? '+' : ''}{stock.prediction.percent}%
+                                                    </span>
+                                                ) : (
+                                                    <span className="text-[9px] text-slate-500">N/A</span>
+                                                )}
                                             </div>
                                         ) : (
                                             <span className="text-[9px] text-slate-600">Not validated</span>
