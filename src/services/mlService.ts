@@ -49,7 +49,7 @@ export class MLService {
 
         // 4. Train Model
         const xTensor = tf.tensor3d(x.map(window => window.map(value => [value])), [x.length, this.LOOKBACK, 1]);
-        const yTensor = tf.tensor2d(y, [y.length, 1]);
+        const yTensor = tf.tensor2d(y.map(value => [value]), [y.length, 1]);
 
         await model.fit(xTensor, yTensor, {
             epochs: 20,
