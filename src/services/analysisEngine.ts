@@ -107,9 +107,9 @@ export function analyzeStock(stock: Stock): AnalysisResult {
 
     // Technical Rating
     const techRating = stock.technicals?.rating;
-    if (techRating === 'BUY' || techRating === 'STRONG BUY') {
+    if (techRating === 'BUY') {
         technicalScore += 15;
-    } else if (techRating === 'SELL' || techRating === 'STRONG SELL') {
+    } else if (techRating === 'SELL') {
         technicalScore -= 15;
     }
 
