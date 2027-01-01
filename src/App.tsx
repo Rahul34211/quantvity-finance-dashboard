@@ -175,6 +175,8 @@ function ViewSwitcher({ activeTab, setActiveTab }: { activeTab: string; setActiv
           <RiskScanner />
         </div>
       );
+    case 'data-sources':
+      return <DataSourcesPanel />;
     case 'zen':
       return <ZenModeLayout />;
     case 'allocator':
