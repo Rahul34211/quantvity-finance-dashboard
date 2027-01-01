@@ -3,6 +3,15 @@ import { Download, FileSpreadsheet, FileText, Loader2, Check } from 'lucide-reac
 import { clsx } from 'clsx';
 import { useMarketData } from '../context/MarketDataContext';
 
+interface ExportableStock {
+    symbol: string;
+    name: string;
+    price?: number;
+    change?: number;
+    changePercent?: number;
+    [key: string]: any;
+}
+
 interface ExportData {
     stocks: any[];
     timestamp: string;
@@ -30,7 +39,7 @@ export function ExportPanel() {
         try {
             // Fetch latest data for watchlist
             const stocksData = await Promise.all(
-                watchlist.map(async (stock) => {
+                watchlist.map(async (stock: ExportableStock) => {
                     try {
                         const response = await fetch(`/api/stock/${stock.symbol}`);
                         const data = await response.json();
