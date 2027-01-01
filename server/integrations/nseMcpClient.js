@@ -117,6 +117,8 @@ function createNseMcpClient(fetchImpl = globalThis.fetch) {
                 const detail = (await response.text().catch(() => '')).slice(0, 300);
                 throw new Error(`NSE MCP HTTP ${response.status}: ${detail || response.statusText}`);
             }
+            const responseSessionId = response.headers.get('mcp-session-id');
+            if (responseSessionId) session.id = responseSessionId;
             return readJsonRpcResponse(response, message.id);
         }
 
