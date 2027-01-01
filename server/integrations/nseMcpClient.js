@@ -115,7 +115,7 @@ function createNseMcpClient(fetchImpl = globalThis.fetch) {
             });
             if (!response.ok) {
                 const detail = (await response.text().catch(() => '')).slice(0, 300);
-                throw new Error(\`NSE MCP HTTP \${response.status}: \${detail || response.statusText}\`);
+                throw new Error(`NSE MCP HTTP ${response.status}: ${detail || response.statusText}`);
             }
             return readJsonRpcResponse(response, message.id);
         }
