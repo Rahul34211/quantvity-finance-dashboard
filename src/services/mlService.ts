@@ -66,7 +66,7 @@ export class MLService {
         const predictedPrices: number[] = [];
 
         for (let i = 0; i < this.FORECAST; i++) {
-            const input = tf.tensor3d([lastWindow], [1, this.LOOKBACK, 1]);
+            const input = tf.tensor3d([lastWindow.map(value => [value])], [1, this.LOOKBACK, 1]);
             const prediction = model.predict(input) as tf.Tensor;
             const predValue = (await prediction.data())[0];
 
