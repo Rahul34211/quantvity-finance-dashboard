@@ -37,7 +37,7 @@ function calculateSMA(data: { close: number }[], period: number): number[] {
     return sma;
 }
 
-export const MainChart = memo(() => {
+export const MainChart = memo(({ symbol: symbolOverride }: { symbol?: string; compact?: boolean }) => {
     const chartContainerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const candlestickSeriesRef = useRef<any>(null);
@@ -47,6 +47,7 @@ export const MainChart = memo(() => {
     const isDisposedRef = useRef(false); // Track chart disposal state
 
     const { getSelectedStock, selectedSymbol, comparisonStocks, removeComparisonStock, addComparisonStock } = useMarketData();
+    const activeSymbol = symbolOverride || selectedSymbol;
 
     // Expose for the quick prompt UI
     useEffect(() => {
@@ -90,7 +91,7 @@ export const MainChart = memo(() => {
 
     // Fetch chart data
     const fetchChartData = useCallback(async () => {
-        if (!selectedSymbol) return;
+        if (!activeSymbol) return;
 
         setLoading(true);
         setError(null);
@@ -103,7 +104,7 @@ export const MainChart = memo(() => {
             const range = rangeMap[timeframe] || '1y';
 
             // Fetch main stock
-            const response: any = await getStockHistory(selectedSymbol, range);
+            const response: any = await getStockHistory(activeSymbol, range);
             let formattedMain: OHLCData[] = [];
 
             // Handle both array format (backend returns array) and object with quotes format
@@ -127,7 +128,7 @@ export const MainChart = memo(() => {
             }
 
             if (formattedMain.length === 0) {
-                formattedMain = generateMockData(selectedSymbol);
+                formattedMain = generateMockData(activeSymbol);
             }
 
             // Fetch comparison stocks
@@ -161,7 +162,7 @@ export const MainChart = memo(() => {
         } finally {
             setLoading(false);
         }
-    }, [selectedSymbol, timeframe, comparisonStocks]);
+    }, [activeSymbol, timeframe, comparisonStocks]);
 
     // Generate mock OHLC data
     const generateMockData = (symbol: string): OHLCData[] => {
@@ -276,7 +277,7 @@ export const MainChart = memo(() => {
                     candlestickSeriesRef.current = chart.addSeries(LineSeries, {
                         color: isDark ? '#fff' : '#000',
                         lineWidth: 2,
-                        title: selectedSymbol
+                        title: activeSymbol
                     });
                 } else {
                     candlestickSeriesRef.current = chart.addSeries(CandlestickSeries, {
@@ -431,7 +432,7 @@ export const MainChart = memo(() => {
                     <div>
                         <div className="flex items-center gap-2">
                             <span className="font-bold text-sm text-text">
-                                {stock?.symbol || selectedSymbol || 'RELIANCE'}
+                                {activeSymbol || stock?.symbol || 'RELIANCE'}
                             </span>
                             <span className="text-xs text-muted">
                                 {stock?.name || 'Stock'}
