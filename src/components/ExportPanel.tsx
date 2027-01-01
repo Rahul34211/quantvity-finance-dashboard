@@ -90,7 +90,7 @@ export function ExportPanel() {
         setExporting('json');
         try {
             const stocksData = await Promise.all(
-                watchlist.map(async (stock) => {
+                watchlist.map(async (stock: ExportableStock) => {
                     try {
                         const [quoteRes, analysisRes] = await Promise.all([
                             fetch(`/api/stock/${stock.symbol}`),
@@ -130,7 +130,7 @@ export function ExportPanel() {
         setExporting('html');
         try {
             const stocksData = await Promise.all(
-                watchlist.map(async (stock) => {
+                watchlist.map(async (stock: ExportableStock) => {
                     try {
                         const [quoteRes, analysisRes] = await Promise.all([
                             fetch(`/api/stock/${stock.symbol}`),
